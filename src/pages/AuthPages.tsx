@@ -1,0 +1,165 @@
+import { type FormEventHandler, type ReactNode, useState } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { api } from '../api/client'
+import { Logo } from '../components/layout/Logo'
+import { Button, ButtonLink } from '../components/ui/Button'
+import { TextField } from '../components/ui/Field'
+import { useToast } from '../components/ui/Toast'
+import { useAuth } from '../hooks/useAuth'
+import { useTitle } from '../hooks/useBrowser'
+import { useForm } from '../hooks/useForm'
+
+function AuthShell({ title, intro, footer, children }: { title: string; intro?: ReactNode; footer?: ReactNode; children: ReactNode }) {
+  useTitle(title)
+  return (
+    <div className="flex min-h-screen flex-col px-4">
+      <header className="mx-auto flex h-16 w-full max-w-6xl items-center">
+        <Logo />
+      </header>
+      <main className="mx-auto w-full max-w-sm flex-1 pb-16 pt-[8vh]">
+        <h1 className="font-display text-2xl font-semibold tracking-tight">{title}</h1>
+        {intro && <p className="mt-2 text-ink-3">{intro}</p>}
+        <div className="mt-8">{children}</div>
+        {footer && <p className="mt-6 text-sm text-ink-3">{footer}</p>}
+      </main>
+    </div>
+  )
+}
+
+function AuthForm({ onSubmit, error, submitting, label, children }: { onSubmit: FormEventHandler; error: string | null; submitting: boolean; label: string; children: ReactNode }) {
+  return (
+    <form onSubmit={onSubmit} noValidate className="space-y-5">
+      {error && (
+        <p role="alert" className="rounded-md border border-hard-mark/60 bg-hard-mark/10 px-3 py-2.5 text-sm">
+          {error}
+        </p>
+      )}
+      {children}
+      <Button type="submit" variant="primary" size="lg" className="w-full" loading={submitting}>
+        {label}
+      </Button>
+    </form>
+  )
+}
+
+const LINK = 'font-medium text-ink underline decoration-line-strong underline-offset-4 hover:decoration-ink'
+
+// After these succeed, GuestOnly sees the new user and moves on to the right page.
+export function SignupPage() {
+  const { signUp } = useAuth()
+  const form = useForm({ username: '', email: '', password: '' }, signUp)
+  return (
+    <AuthShell
+      title="Create your account"
+      footer={
+        <>
+          Already have an account?{' '}
+          <Link to="/login" className={LINK}>
+            Log in
+          </Link>
+        </>
+      }
+    >
+      <AuthForm onSubmit={form.submit} error={form.formError} submitting={form.submitting} label="Create account">
+        <TextField label="Username" autoComplete="username" autoCapitalize="none" spellCheck={false} autoFocus maxLength={20} hint="Letters, numbers and underscores" {...form.field('username')} />
+        <TextField label="Email" type="email" autoComplete="email" {...form.field('email')} />
+        <TextField label="Password" type="password" autoComplete="new-password" hint="At least 8 characters" {...form.field('password')} />
+      </AuthForm>
+    </AuthShell>
+  )
+}
+
+export function LoginPage() {
+  const { logIn } = useAuth()
+  const form = useForm({ email: '', password: '' }, logIn)
+  return (
+    <AuthShell
+      title="Log in"
+      footer={
+        <>
+          New here?{' '}
+          <Link to="/signup" className={LINK}>
+            Create an account
+          </Link>
+        </>
+      }
+    >
+      <AuthForm onSubmit={form.submit} error={form.formError} submitting={form.submitting} label="Log in">
+        <TextField label="Email" type="email" autoComplete="email" autoFocus {...form.field('email')} />
+        <TextField label="Password" type="password" autoComplete="current-password" {...form.field('password')} />
+        <p className="!mt-3 text-sm">
+          <Link to="/forgot-password" className="text-ink-3 hover:text-ink">
+            Forgot your password?
+          </Link>
+        </p>
+      </AuthForm>
+    </AuthShell>
+  )
+}
+
+export function ForgotPasswordPage() {
+  const [sentTo, setSentTo] = useState<string | null>(null)
+  const form = useForm({ email: '' }, async ({ email }) => {
+    await api('/auth/forgot-password', { method: 'POST', body: { email } })
+    setSentTo(email)
+  })
+  if (sentTo) {
+    return (
+      <AuthShell title="Check your email" intro={<>If an account exists for {sentTo}, we’ve sent it a link to choose a new password. The link expires in an hour.</>}>
+        <ButtonLink to="/login" size="lg" className="w-full">
+          Back to login
+        </ButtonLink>
+      </AuthShell>
+    )
+  }
+  return (
+    <AuthShell
+      title="Reset your password"
+      intro="Enter your email and we’ll send you a link to choose a new one."
+      footer={
+        <Link to="/login" className={LINK}>
+          Back to login
+        </Link>
+      }
+    >
+      <AuthForm onSubmit={form.submit} error={form.formError} submitting={form.submitting} label="Send reset link">
+        <TextField label="Email" type="email" autoComplete="email" autoFocus {...form.field('email')} />
+      </AuthForm>
+    </AuthShell>
+  )
+}
+
+export function ResetPasswordPage() {
+  const [params] = useSearchParams()
+  const navigate = useNavigate()
+  const toast = useToast()
+  const token = params.get('token') ?? ''
+  const form = useForm({ password: '' }, async ({ password }) => {
+    await api('/auth/reset-password', { method: 'POST', body: { token, password } })
+    toast('Password changed. Log in with your new password.')
+    navigate('/login', { replace: true })
+  })
+  if (!token) {
+    return (
+      <AuthShell title="This link is incomplete" intro="Open the link from your email again, or request a new one.">
+        <ButtonLink to="/forgot-password" size="lg" className="w-full">
+          Request a new link
+        </ButtonLink>
+      </AuthShell>
+    )
+  }
+  return (
+    <AuthShell
+      title="Choose a new password"
+      footer={
+        <Link to="/forgot-password" className={LINK}>
+          Request a new link
+        </Link>
+      }
+    >
+      <AuthForm onSubmit={form.submit} error={form.formError} submitting={form.submitting} label="Change password">
+        <TextField label="New password" type="password" autoComplete="new-password" autoFocus hint="At least 8 characters" {...form.field('password')} />
+      </AuthForm>
+    </AuthShell>
+  )
+}

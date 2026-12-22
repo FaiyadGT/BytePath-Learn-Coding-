@@ -1,0 +1,51 @@
+import { ipKeyGenerator, rateLimit } from 'express-rate-limit'
+import { ApiError } from '../lib/errors.ts'
+import { currentUser } from './session.ts'
+
+const tooMany = (message: string) => () => {
+  throw new ApiError(429, 'rate_limited', message)
+}
+
+/** Slows down password guessing and bulk sign-ups. Successful requests don't count. */
+export const authLimit = () =>
+  rateLimit({
+    windowMs: 15 * 60_000,
+    limit: 20,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    skipSuccessfulRequests: true,
+    keyGenerator: (req) => ipKeyGenerator(req.ip ?? ''),
+    handler: tooMany('Too many attempts. Please wait a few minutes and try again.'),
+  })
+
+export const resetLimit = () =>
+  rateLimit({
+    windowMs: 60 * 60_000,
+    limit: 10,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    keyGenerator: (req) => ipKeyGenerator(req.ip ?? ''),
+    handler: tooMany('Too many reset requests. Please try again later.'),
+  })
+
+/** For pages anyone can open without an account. */
+export const publicLimit = () =>
+  rateLimit({
+    windowMs: 60_000,
+    limit: 120,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    keyGenerator: (req) => ipKeyGenerator(req.ip ?? ''),
+    handler: tooMany('Too many requests. Please wait a moment and try again.'),
+  })
+
+/** Per user, for endpoints that start a sandbox. */
+export const executionLimit = () =>
+  rateLimit({
+    windowMs: 60_000,
+    limit: 20,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    keyGenerator: (_req, res) => currentUser(res).id,
+    handler: tooMany('You’re running code very quickly. Please wait a moment.'),
+  })
