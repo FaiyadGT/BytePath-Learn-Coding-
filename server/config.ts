@@ -1,0 +1,44 @@
+import { existsSync } from 'node:fs'
+import { z } from 'zod'
+
+if (existsSync('.env')) process.loadEnvFile('.env')
+
+const optional = z
+  .string()
+  .optional()
+  .transform((v) => v || undefined)
+
+const schema = z.object({
+  NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
+  PORT: z.coerce.number().int().default(4000),
+  /** Public origin of the client; used in emailed links and the CSRF origin check. */
+  APP_URL: z.url().default('http://localhost:5173'),
+  /** Set to 1 when running behind one reverse proxy, so rate limits see real client IPs. */
+  TRUST_PROXY: z.coerce.number().int().default(0),
+
+  /** PostgreSQL connection string. Without it, an embedded Postgres in PGLITE_DIR is used. */
+  DATABASE_URL: optional,
+  PGLITE_DIR: z.string().default('.data/pg'),
+
+  EXECUTOR: z.enum(['judge0', 'docker']).default('judge0'),
+  JUDGE0_URL: z
+    .url()
+    .default('https://ce.judge0.com')
+    .transform((u) => u.replace(/\/+$/, '')),
+  JUDGE0_API_KEY: optional,
+  JUDGE0_RAPIDAPI_HOST: optional,
+  SANDBOX_IMAGE: z.string().default('bytepath-sandbox'),
+  SANDBOX_CONCURRENCY: z.coerce.number().int().min(1).default(4),
+
+  /** e.g. smtps://user:pass@smtp.example.com. Without it, emails are printed to the console. */
+  SMTP_URL: optional,
+  MAIL_FROM: z.string().default('Bytepath <no-reply@bytepath.local>'),
+})
+
+const parsed = schema.safeParse(process.env)
+if (!parsed.success) {
+  console.error('Invalid configuration:\n' + z.prettifyError(parsed.error))
+  process.exit(1)
+}
+export const config = parsed.data
+export const isProduction = config.NODE_ENV === 'production'
