@@ -48,8 +48,8 @@ export default function LandingPage() {
               <ButtonLink to="/signup" variant="primary" size="lg">
                 Create a free account
               </ButtonLink>
-              <ButtonLink to="/login" size="lg">
-                Log in
+              <ButtonLink to="/try" size="lg">
+                Try a sample problem
               </ButtonLink>
             </div>
           </div>

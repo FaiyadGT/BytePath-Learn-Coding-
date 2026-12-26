@@ -13,7 +13,7 @@ echo "EXECUTOR=docker" > .env    # skip this to use Judge0 instead
 npm run dev
 ```
 
-Open http://localhost:5173. No database setup is needed: without `DATABASE_URL`, an embedded PostgreSQL stores its data in `.data/`. Password reset emails are printed in the terminal.
+Open http://localhost:5173. Visitors can try the Two Sum sample at `/try` without an account. No database setup is needed: without `DATABASE_URL`, an embedded PostgreSQL stores its data in `.data/`. Password reset emails are printed in the terminal.
 
 All settings are described in [.env.example](.env.example).
 
@@ -45,8 +45,8 @@ Rate limits and the one-run-at-a-time rule are kept in memory, so they apply per
 shared/             types used by both the API and the client
 server/
   routes/           HTTP endpoints and input validation
-  services/         accounts, problems, submissions, statistics, learning, collections,
-                    achievements, profiles, interviews
+  services/         accounts, problems, submissions, drafts, statistics, learning,
+                    collections, achievements, profiles, interviews
   execution/        language drivers, judging, Judge0 and Docker backends
   problems/         the problem library
   content/          topic guides, study plans, interview formats
@@ -74,7 +74,7 @@ npm run verify:problems
 
 ## Add a lesson
 
-The course outline (Levels 0–5 and their modules) is in `server/content/curriculum/index.ts`. A module with no lessons yet is shown as "In preparation", with its topics listed. Lessons are written in files such as `level0-introduction.ts`. Each lesson has:
+The course outline (Levels 0–5 and their modules) is in `server/content/curriculum/index.ts`. A module with no lessons yet is shown as "In preparation", with its topics listed. Lessons are written in files such as `level0-introduction.ts` and `level0-foundations.ts`. Each lesson has:
 
 - objectives
 - sections: text, code samples with their output, step-through traces, expression steppers, and knowledge checks

@@ -63,6 +63,32 @@ interface Attempt {
 export const useRunCode = (slug: string) =>
   useMutation({ mutationFn: (body: Attempt) => api<RunResult>(`/problems/${slug}/run`, { method: 'POST', body }) })
 
+export const useTryCode = () =>
+  useMutation({ mutationFn: (body: Attempt) => api<RunResult>('/try/run', { method: 'POST', body }) })
+
+export const useDraft = (slug: string, language: Language) =>
+  useQuery({
+    queryKey: ['draft', slug, language],
+    queryFn: ({ signal }) => api<{ code: string | null; updatedAt: string | null }>(`/drafts/${encodeURIComponent(slug)}/${language}`, { signal }),
+    staleTime: 0,
+  })
+
+export function useSaveDraft(slug: string, language: Language) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (code: string) => api<{ code: string; updatedAt: string }>(`/drafts/${encodeURIComponent(slug)}/${language}`, { method: 'PUT', body: { code } }),
+    onSuccess: (draft) => client.setQueryData(['draft', slug, language], draft),
+  })
+}
+
+export function useDeleteDraft(slug: string, language: Language) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: () => api<void>(`/drafts/${encodeURIComponent(slug)}/${language}`, { method: 'DELETE' }),
+    onSuccess: () => client.setQueryData(['draft', slug, language], { code: null, updatedAt: null }),
+  })
+}
+
 /** Everything that shows progress or is derived from submissions. */
 const PROGRESS_KEYS = [
   'dashboard', 'statistics', 'problems', 'problem', 'submissions',

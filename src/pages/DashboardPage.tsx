@@ -32,7 +32,7 @@ export default function DashboardPage() {
 
   if (isPending) return <DashboardSkeleton />
   if (error) return <ErrorState error={error} onRetry={() => void refetch()} />
-  const { stats, daily, recommended, recentSubmissions, activity, learning } = data
+  const { stats, daily, dueReviews, recommended, recentSubmissions, activity, learning } = data
 
   return (
     <div className="space-y-6">
@@ -50,6 +50,22 @@ export default function DashboardPage() {
       </div>
 
       <ContinueCard learning={learning} compact />
+
+      {dueReviews.length > 0 && (
+        <Card title="Ready for a quick review" flush>
+          <p className="px-5 py-3 text-sm text-ink-3">Solved problems return after a day, then wait longer after each successful review.</p>
+          <ul className="divide-y divide-line">
+            {dueReviews.map((problem) => (
+              <li key={problem.slug}>
+                <Link to={`/problems/${problem.slug}`} className={ROW}>
+                  <span className="min-w-0 truncate font-medium">{problem.title}</span>
+                  <span className="shrink-0 text-sm text-accent">Review now</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <Card className="flex flex-col [&>div]:flex [&>div]:flex-1 [&>div]:flex-col">

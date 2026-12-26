@@ -5,7 +5,7 @@ import { Panel, PanelGroup, PanelResizeHandle } from 'react-resizable-panels'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import type { Language, ProblemDetail } from '../../shared/types'
 import { ApiError } from '../api/client'
-import { useProblem, useRunCode, useSubmitCode } from '../api/queries'
+import { useDeleteDraft, useDraft, useProblem, useRunCode, useSaveDraft, useSubmitCode } from '../api/queries'
 import { useInInterview } from '../api/progress'
 import { InterviewBar } from '../components/interview/InterviewBar'
 import { Logo } from '../components/layout/Logo'
@@ -18,7 +18,7 @@ import { EditorToolbar, FONT } from '../components/workspace/EditorToolbar'
 import { ProblemPanel, type ProblemTab } from '../components/workspace/ProblemPanel'
 import { type Outcome, ResultsPanel } from '../components/workspace/ResultsPanel'
 import { useUser } from '../hooks/useAuth'
-import { useMediaQuery, useStored, useTitle } from '../hooks/useBrowser'
+import { useDebounced, useMediaQuery, useStored, useTitle } from '../hooks/useBrowser'
 import { drafts, LANGUAGE_KEY, parseLanguage } from '../lib/drafts'
 import { formatCode } from '../lib/format-code'
 
@@ -72,8 +72,42 @@ function Workspace({ problem }: { problem: ProblemDetail }) {
     return n >= FONT.min && n <= FONT.max ? n : null
   })
   const [codes, setCodes] = useState<Partial<Record<Language, string>>>({})
+  const remoteDraft = useDraft(problem.slug, language)
+  const saveDraft = useSaveDraft(problem.slug, language)
+  const deleteDraft = useDeleteDraft(problem.slug, language)
+  const dirtyLanguages = useRef(new Set<Language>())
+  const attemptedSync = useRef(new Map<Language, string>())
   const starter = problem.starterCode[language]
   const code = codes[language] ?? drafts.get(user.id, problem.slug, language) ?? starter
+  const settledCode = useDebounced(code, 750)
+
+  useEffect(() => {
+    if (remoteDraft.isPending || remoteDraft.isFetching || dirtyLanguages.current.has(language)) return
+    const local = drafts.get(user.id, problem.slug, language)
+    const remote = remoteDraft.data
+    const localUpdatedAt = drafts.updatedAt(user.id, problem.slug, language)
+    const localIsNewer = local !== null && (!localUpdatedAt || !remote?.updatedAt || localUpdatedAt >= remote.updatedAt)
+    if (localIsNewer) return
+    if (remote?.code !== null && remote?.code !== undefined) {
+      drafts.set(user.id, problem.slug, language, remote.code)
+      setCodes((all) => ({ ...all, [language]: remote.code! }))
+    }
+  }, [language, problem.slug, remoteDraft.data, remoteDraft.isFetching, remoteDraft.isPending, user.id])
+
+  useEffect(() => {
+    if (remoteDraft.isPending || remoteDraft.isFetching || !remoteDraft.data || settledCode !== code || saveDraft.isPending || deleteDraft.isPending) return
+    if (code === starter) {
+      if (remoteDraft.data.code !== null && attemptedSync.current.get(language) !== code) {
+        attemptedSync.current.set(language, code)
+        deleteDraft.mutate()
+      }
+    } else if (remoteDraft.data.code !== code) {
+      if (attemptedSync.current.get(language) !== code) {
+        attemptedSync.current.set(language, code)
+        saveDraft.mutate(code)
+      }
+    }
+  }, [code, deleteDraft.isPending, deleteDraft.mutate, language, remoteDraft.data, remoteDraft.isFetching, remoteDraft.isPending, saveDraft.isPending, saveDraft.mutate, settledCode, starter])
 
   const [problemTab, setProblemTab] = useState<ProblemTab>('description')
   const [resultTab, setResultTab] = useState<'cases' | 'result'>('cases')
@@ -82,6 +116,8 @@ function Workspace({ problem }: { problem: ProblemDetail }) {
 
   const setCode = useCallback(
     (next: string) => {
+      dirtyLanguages.current.add(language)
+      if (attemptedSync.current.get(language) !== next) attemptedSync.current.delete(language)
       setCodes((all) => ({ ...all, [language]: next }))
       if (next === problem.starterCode[language]) drafts.remove(user.id, problem.slug, language)
       else drafts.set(user.id, problem.slug, language, next)
@@ -93,6 +129,17 @@ function Workspace({ problem }: { problem: ProblemDetail }) {
   const submit = useSubmitCode(problem.slug)
   const pending = outcome.kind === 'pending'
   const locked = useInInterview(problem.slug)
+  const draftSyncStatus = remoteDraft.isPending || remoteDraft.isFetching
+    ? 'Loading draft…'
+    : remoteDraft.isError
+      ? 'Local only'
+      : saveDraft.isPending || deleteDraft.isPending
+        ? 'Saving…'
+        : saveDraft.isError || deleteDraft.isError
+          ? 'Sync failed'
+          : settledCode !== code
+            ? 'Unsaved'
+            : 'Synced'
 
   async function execute(action: 'run' | 'submit') {
     if (pending) return
@@ -159,6 +206,7 @@ function Workspace({ problem }: { problem: ProblemDetail }) {
             onLanguage={setLanguage}
             fontSize={fontSize}
             onFontSize={setFontSize}
+            syncStatus={draftSyncStatus}
             onFormat={format}
             onReset={() => setCode(starter)}
             canReset={code !== starter}

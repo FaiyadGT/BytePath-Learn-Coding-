@@ -114,12 +114,12 @@ function Interview({ interview, deadline }: { interview: InterviewDetail; deadli
 
   const { problems } = interview
   const solvedAfter = problems.flatMap((p) => p.solvedAfterMs ?? [])
-  const verdict =
+  const solvedFirstTry = problems.filter((p) => p.solvedAfterMs !== null && p.attempts === 1).length
+  const totalAttempts = problems.reduce((total, p) => total + p.attempts, 0)
+  const summary =
     solvedAfter.length === problems.length
-      ? `You solved everything in ${formatMinutes(Math.max(...solvedAfter))}, with ${interview.minutes} available.`
-      : solvedAfter.length
-        ? `You solved ${solvedAfter.length} of ${problems.length} problems.`
-        : 'No problems solved this time. Work through them without the clock, then try again.'
+      ? `You solved everything in ${formatMinutes(Math.max(...solvedAfter))}, with ${interview.minutes} minutes available.`
+      : `You solved ${solvedAfter.length} of ${problems.length} problems. Review the unsolved ones without the clock, then try the format again.`
 
   return (
     <>
@@ -131,7 +131,28 @@ function Interview({ interview, deadline }: { interview: InterviewDetail; deadli
         {formatDateTime(interview.startedAt)}
       </PageHeader>
       {over ? (
-        <p className="mb-6 max-w-prose text-lg">{verdict}</p>
+        <>
+          <p className="mb-5 max-w-prose text-lg">{summary}</p>
+          <Card title="Interview debrief" className="mb-6">
+            <dl className="grid gap-4 sm:grid-cols-3">
+              <div>
+                <dt className="text-sm text-ink-3">Problems solved</dt>
+                <dd className="mt-1 text-xl font-semibold tabular-nums">{solvedAfter.length} of {problems.length}</dd>
+              </div>
+              <div>
+                <dt className="text-sm text-ink-3">Solved on first submission</dt>
+                <dd className="mt-1 text-xl font-semibold tabular-nums">{solvedFirstTry}</dd>
+              </div>
+              <div>
+                <dt className="text-sm text-ink-3">Total submissions</dt>
+                <dd className="mt-1 text-xl font-semibold tabular-nums">{totalAttempts}</dd>
+              </div>
+            </dl>
+            <p className="mt-5 border-t border-line pt-4 text-sm text-ink-2">
+              Review each problem below. For a solved problem, explain the approach and its complexity from memory. For an unsolved one, work through the hints and editorial, then solve it again without the timer.
+            </p>
+          </Card>
+        </>
       ) : (
         <p className="mb-6">
           <span className="font-display text-5xl font-semibold tabular-nums tracking-tight" role="timer">

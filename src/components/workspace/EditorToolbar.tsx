@@ -15,6 +15,7 @@ export function EditorToolbar({
   onFormat,
   onReset,
   canReset,
+  syncStatus,
 }: {
   language: Language
   onLanguage: (language: Language) => void
@@ -23,6 +24,7 @@ export function EditorToolbar({
   onFormat: () => void
   onReset: () => void
   canReset: boolean
+  syncStatus: string
 }) {
   const [confirming, setConfirming] = useState(false)
   return (
@@ -34,6 +36,7 @@ export function EditorToolbar({
           </option>
         ))}
       </Select>
+      <span className="hidden max-w-28 truncate text-xs text-ink-3 sm:inline" role="status">{syncStatus}</span>
       <div className="ml-auto flex items-center">
         <IconButton label="Smaller text" disabled={fontSize <= FONT.min} onClick={() => onFontSize(fontSize - 1)}>
           <AArrowDown size={17} />

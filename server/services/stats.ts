@@ -7,6 +7,7 @@ import type {
   Language,
   ProblemSummary,
   SolvedBreakdown,
+  SubmissionSummary,
   StatisticsData,
   Verdict,
 } from '../../shared/types.ts'
@@ -28,27 +29,41 @@ export function dailyProblem(problems: ProblemSummary[], day: string): ProblemSu
 }
 
 /** Unfinished attempts first, then new problems at the user's level that build on topics they know. */
-export function recommend(all: ProblemSummary[], dailySlug: string, count = 4): DashboardData['recommended'] {
+export function recommend(
+  all: ProblemSummary[],
+  dailySlug: string,
+  count = 4,
+  recentSubmissions: SubmissionSummary[] = [],
+): DashboardData['recommended'] {
   const solved = all.filter((p) => p.status === 'solved')
   const known = new Set(solved.flatMap((p) => p.topics.map((t) => t.slug)))
   const solvedAt = (d: Difficulty) => solved.filter((p) => p.difficulty === d).length
   const level: Difficulty = solvedAt('Easy') < 5 ? 'Easy' : solvedAt('Medium') < 10 ? 'Medium' : 'Hard'
   const rank: Record<Difficulty, number> = { Easy: 0, Medium: 1, Hard: 2 }
 
-  const started = all.filter((p) => p.status === 'attempted').slice(0, 2)
+  const recentOrder = new Map(recentSubmissions.map((s, index) => [s.problem.slug, index]))
+  const latestUnsolvedAttempt = recentSubmissions.find(
+    (s) => s.verdict !== 'Accepted' && all.some((p) => p.slug === s.problem.slug && p.status === 'attempted'),
+  )
+  const attemptedTopics = all.find((p) => p.slug === latestUnsolvedAttempt?.problem.slug)?.topics ?? []
+  const started = all
+    .filter((p) => p.status === 'attempted')
+    .sort((a, b) => (recentOrder.get(a.slug) ?? Number.MAX_SAFE_INTEGER) - (recentOrder.get(b.slug) ?? Number.MAX_SAFE_INTEGER))
+    .slice(0, 2)
   const fresh = all
     .filter((p) => p.status === 'todo' && p.slug !== dailySlug)
     .map((p) => {
       const shared = p.topics.find((t) => known.has(t.slug))
-      return { p, shared, distance: Math.abs(rank[p.difficulty] - rank[level]) }
+      const focus = p.topics.find((t) => attemptedTopics.some((attempted) => attempted.slug === t.slug))
+      return { p, shared, focus, distance: Math.abs(rank[p.difficulty] - rank[level]) }
     })
-    .sort((a, b) => a.distance - b.distance || Number(!a.shared) - Number(!b.shared) || a.p.number - b.p.number)
+    .sort((a, b) => a.distance - b.distance || Number(!a.focus) - Number(!b.focus) || Number(!a.shared) - Number(!b.shared) || a.p.number - b.p.number)
 
   return [
-    ...started.map((p) => ({ ...p, reason: 'Attempted, not solved yet' })),
-    ...fresh.map(({ p, shared }) => ({
+    ...started.map((p) => ({ ...p, reason: p.slug === latestUnsolvedAttempt?.problem.slug ? 'Pick up where your last attempt stopped' : 'Attempted, not solved yet' })),
+    ...fresh.map(({ p, shared, focus }) => ({
       ...p,
-      reason: shared ? `More practice with ${shared.name}` : `Introduces ${p.topics[0]?.name ?? 'a new topic'}`,
+      reason: focus ? `More ${focus.name} practice after your attempt` : shared ? `More practice with ${shared.name}` : `Introduces ${p.topics[0]?.name ?? 'a new topic'}`,
     })),
   ].slice(0, count)
 }
@@ -111,7 +126,7 @@ export function createStatsService(db: Queryable, problems: ProblemService, subm
     days,
 
     async dashboard(userId: string, timeZone: string): Promise<Omit<DashboardData, 'learning'>> {
-      const [stats, all, recent, activity, earned] = await Promise.all([
+      const [stats, all, recent, activity, earned, dueRows] = await Promise.all([
         core(userId, timeZone),
         problems.all(userId),
         submissions.list(userId, { page: 1, pageSize: 5 }),
@@ -122,12 +137,19 @@ export function createStatsService(db: Queryable, problems: ProblemService, subm
           [userId],
         ),
         achievements.all(userId, timeZone),
+        db.query<{ slug: string }>(
+          `select p.slug from problem_reviews r join problems p on p.id = r.problem_id
+           where r.user_id = $1 and r.next_review_at <= now() order by r.next_review_at, p.number limit 5`,
+          [userId],
+        ),
       ])
       const daily = dailyProblem(all, dayIn(timeZone))
+      const dueOrder = new Map(dueRows.map((row, index) => [row.slug, index]))
       return {
         stats,
         daily,
-        recommended: recommend(all, daily.slug),
+        dueReviews: all.filter((problem) => dueOrder.has(problem.slug)).sort((a, b) => dueOrder.get(a.slug)! - dueOrder.get(b.slug)!),
+        recommended: recommend(all, daily.slug, 4, recent.items),
         recentSubmissions: recent.items,
         activity: [
           // First, so that an achievement is listed above the solve that earned it.

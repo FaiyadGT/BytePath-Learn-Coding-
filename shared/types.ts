@@ -413,6 +413,7 @@ export interface DashboardData {
   stats: CoreStats
   learning: LearningSummary
   daily: ProblemSummary
+  dueReviews: ProblemSummary[]
   recommended: (ProblemSummary & { reason: string })[]
   recentSubmissions: SubmissionSummary[]
   activity: ActivityItem[]

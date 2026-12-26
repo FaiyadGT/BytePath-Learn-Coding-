@@ -4,11 +4,12 @@ import { DIFFICULTIES, LANGUAGES } from '../../shared/types.ts'
 import { INTERVIEW_FORMATS } from '../content/interviews.ts'
 import { validTimeZone } from '../lib/dates.ts'
 import { notFound } from '../lib/errors.ts'
-import { executionLimit } from '../middleware/rate-limit.ts'
+import { executionLimit, guestExecutionLimit } from '../middleware/rate-limit.ts'
 import { currentUser, requireUser } from '../middleware/session.ts'
 import type { AchievementService } from '../services/achievements.ts'
 import type { AuthService } from '../services/auth.ts'
 import type { CollectionService } from '../services/collections.ts'
+import type { DraftService } from '../services/drafts.ts'
 import type { InterviewService } from '../services/interviews.ts'
 import type { LessonService } from '../services/lessons.ts'
 import type { LearningService } from '../services/learning.ts'
@@ -71,10 +72,22 @@ export interface Services {
   achievements: AchievementService
   interviews: InterviewService
   lessons: LessonService
+  drafts: DraftService
+}
+
+/** A single sample problem is available to visitors without creating an account. */
+export function tryRoutes({ submissions }: Pick<Services, 'submissions'>): Router {
+  const router = Router()
+  router.post('/run', guestExecutionLimit(), async (req, res) => {
+    const { language, code } = codeBody.parse(req.body)
+    const visitor = `guest:${req.ip ?? 'unknown'}`
+    res.json(await submissions.run(visitor, 'two-sum', language, code))
+  })
+  return router
 }
 
 /** Everything here needs a signed-in user. */
-export function apiRoutes({ auth, problems, submissions, stats, learning, collections, achievements, interviews, lessons }: Services): Router {
+export function apiRoutes({ auth, problems, submissions, stats, learning, collections, achievements, interviews, lessons, drafts }: Services): Router {
   const router = Router()
   router.use(requireUser(auth))
   const executions = executionLimit()
@@ -152,6 +165,20 @@ export function apiRoutes({ auth, problems, submissions, stats, learning, collec
   })
   router.get('/problems/:slug', async (req, res) => {
     res.json(await problems.detail(currentUser(res).id, req.params.slug))
+  })
+  router.get('/drafts/:slug/:language', async (req, res) => {
+    const language = z.enum(LANGUAGES).parse(req.params.language)
+    res.json(await drafts.get(currentUser(res).id, req.params.slug, language))
+  })
+  router.put('/drafts/:slug/:language', async (req, res) => {
+    const language = z.enum(LANGUAGES).parse(req.params.language)
+    const { code } = z.object({ code: z.string().max(50_000).refine((c) => !c.includes('\0'), 'Your code contains an invalid character.') }).parse(req.body)
+    res.json(await drafts.save(currentUser(res).id, req.params.slug, language, code))
+  })
+  router.delete('/drafts/:slug/:language', async (req, res) => {
+    const language = z.enum(LANGUAGES).parse(req.params.language)
+    await drafts.remove(currentUser(res).id, req.params.slug, language)
+    res.status(204).end()
   })
   router.post('/problems/:slug/run', executions, async (req, res) => {
     const { language, code } = codeBody.parse(req.body)
