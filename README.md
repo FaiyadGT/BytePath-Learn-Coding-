@@ -74,7 +74,7 @@ npm run verify:problems
 
 ## Add a lesson
 
-The course outline (Levels 0–5 and their modules) is in `server/content/curriculum/index.ts`. A module with no lessons yet is shown as "In preparation", with its topics listed. Lessons are written in files such as `level0-introduction.ts` and `level0-foundations.ts`. Each lesson has:
+The course outline (Levels 0–5 and their modules) is in `server/content/curriculum/index.ts`. A module with no lessons yet is shown as "In preparation", with its topics listed. Lessons are written in files such as `level0-introduction.ts`, `level0-foundations.ts` and `level0-extensions.ts`. Each lesson has:
 
 - objectives
 - sections: text, code samples with their output, step-through traces, expression steppers, and knowledge checks
