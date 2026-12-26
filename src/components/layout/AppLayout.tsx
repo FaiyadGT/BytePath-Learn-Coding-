@@ -3,6 +3,7 @@ import { BarChart3, Dumbbell, GraduationCap, LayoutDashboard, ListChecks } from 
 import { Link, Outlet, useLocation } from 'react-router-dom'
 import { InterviewBar } from '../interview/InterviewBar'
 import { Logo } from './Logo'
+import { QuickSwitcher } from './QuickSwitcher'
 import { UserMenu } from './UserMenu'
 
 const NAV = [
@@ -41,7 +42,8 @@ export function AppLayout() {
               </Link>
             ))}
           </nav>
-          <div className="ml-auto">
+          <div className="ml-auto flex items-center gap-2">
+            <QuickSwitcher />
             <UserMenu />
           </div>
         </div>

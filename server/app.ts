@@ -9,12 +9,13 @@ import type { SendMail } from './lib/mailer.ts'
 import { createUserLock } from './execution/user-lock.ts'
 import { apiNotFound, errorHandler } from './middleware/errors.ts'
 import { sameOrigin } from './middleware/session.ts'
-import { apiRoutes } from './routes/api.ts'
+import { apiRoutes, tryRoutes } from './routes/api.ts'
 import { authRoutes } from './routes/auth.ts'
 import { profileRoutes } from './routes/profiles.ts'
 import { createAchievementService } from './services/achievements.ts'
 import { createAuthService } from './services/auth.ts'
 import { createCollectionService } from './services/collections.ts'
+import { createDraftService } from './services/drafts.ts'
 import { createInterviewService } from './services/interviews.ts'
 import { createLessonService } from './services/lessons.ts'
 import { createLearningService } from './services/learning.ts'
@@ -43,6 +44,7 @@ export function createApp({ db, executor, sendMail }: Dependencies): Express {
   const interviews = createInterviewService(db)
   const learning = createLearningService(problems)
   const collections = createCollectionService(db, problems)
+  const drafts = createDraftService(db)
 
   const app = express()
   app.set('trust proxy', config.TRUST_PROXY)
@@ -75,7 +77,8 @@ export function createApp({ db, executor, sendMail }: Dependencies): Express {
   })
   app.use('/api/auth', authRoutes(auth))
   app.use('/api/users', profileRoutes(auth, profiles))
-  app.use('/api', apiRoutes({ auth, problems, submissions, stats, learning, collections, achievements, interviews, lessons }), apiNotFound)
+  app.use('/api/try', tryRoutes({ submissions }))
+  app.use('/api', apiRoutes({ auth, problems, submissions, stats, learning, collections, achievements, interviews, lessons, drafts }), apiNotFound)
 
   // In production one process serves both; in development Vite serves the client.
   if (existsSync(CLIENT_DIR)) {

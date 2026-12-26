@@ -49,3 +49,14 @@ export const executionLimit = () =>
     keyGenerator: (_req, res) => currentUser(res).id,
     handler: tooMany('You’re running code very quickly. Please wait a moment.'),
   })
+
+/** Guests can try the sample runner, with a tighter per-IP limit. */
+export const guestExecutionLimit = () =>
+  rateLimit({
+    windowMs: 60_000,
+    limit: 6,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    keyGenerator: (req) => ipKeyGenerator(req.ip ?? ''),
+    handler: tooMany('You’ve run the demo a few times. Please wait a minute and try again.'),
+  })

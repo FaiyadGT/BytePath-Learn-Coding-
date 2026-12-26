@@ -92,7 +92,13 @@ function SubmitView({ submission, next }: { submission: SubmissionDetail; next: 
         <VerdictLabel verdict={verdict} className="!text-lg" />
       </Summary>
       {message && <ErrorOutput>{message}</ErrorOutput>}
-      {verdict === 'Accepted' && <p className="text-ink-2">Your solution passed every test case.</p>}
+      {verdict === 'Accepted' && (
+        <div className="rounded-md border border-line bg-raised px-3 py-2.5 text-sm text-ink-2">
+          <p className="font-medium text-ink">Quick review</p>
+          <p className="mt-1">Before moving on, explain why your approach works and its time and space complexity.</p>
+          <p className="mt-1 text-ink-3">This problem will return to your dashboard tomorrow, then at longer intervals as you solve it again.</p>
+        </div>
+      )}
       <div className="flex flex-wrap gap-2">
         {verdict === 'Accepted' && next && (
           <ButtonLink to={`/problems/${next}`} size="sm">

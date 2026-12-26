@@ -110,6 +110,22 @@ export function createSubmissionService(db: Db, problems: ProblemService, execut
           [userId, problemId, id],
         )
       }
+      if (accepted) {
+        await tx.query(
+          `insert into problem_reviews (user_id, problem_id)
+           values ($1, $2)
+           on conflict (user_id, problem_id) do update set
+             interval_days = case when problem_reviews.next_review_at <= now() then least(30, problem_reviews.interval_days * 2) else problem_reviews.interval_days end,
+             review_count = problem_reviews.review_count + case when problem_reviews.next_review_at <= now() then 1 else 0 end,
+             last_reviewed_at = now(),
+             next_review_at = case
+               when problem_reviews.next_review_at <= now()
+               then now() + make_interval(days => least(30, problem_reviews.interval_days * 2))
+               else problem_reviews.next_review_at
+             end`,
+          [userId, problemId],
+        )
+      }
       return id
     })
   }

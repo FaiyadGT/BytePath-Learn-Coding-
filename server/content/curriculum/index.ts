@@ -1,4 +1,6 @@
 import { INTRODUCTION_LESSONS } from './level0-introduction.ts'
+import { FOUNDATIONS_LESSONS } from './level0-foundations.ts'
+import { FOUNDATION_EXTENSIONS } from './level0-extensions.ts'
 import type { LessonDefinition, LevelDefinition, ModuleDefinition } from './types.ts'
 
 const planned = (slug: string, title: string, summary: string, topics: string[]): ModuleDefinition => ({ slug, title, summary, topics, lessons: [] })
@@ -20,11 +22,11 @@ export const CURRICULUM: LevelDefinition[] = [
         topics: ['What programming is', 'How computers execute instructions', 'Algorithms', 'Programming languages', 'Syntax', 'Statements and expressions', 'Variables', 'Input and output'],
         lessons: INTRODUCTION_LESSONS,
       },
-      planned('variables-and-data-types', 'Variables and Data Types', 'The kinds of values programs work with, and how to convert between them.', ['Integers', 'Floating-point numbers', 'Strings', 'Booleans', 'Type conversion', 'Constants', 'Basic operations']),
-      planned('conditional-statements', 'Conditional Statements', 'Making decisions in code.', ['if, else and elif', 'Comparison operators', 'Logical operators', 'Nested conditionals']),
-      planned('loops', 'Loops', 'Repeating work without repeating code.', ['for loops', 'while loops', 'Nested loops', 'break and continue', 'Loop conditions']),
-      planned('functions', 'Functions', 'Packaging code so it can be reused.', ['Parameters and arguments', 'Return values', 'Scope', 'Function composition', 'A first look at recursion']),
-      planned('basic-problem-solving', 'Basic Problem Solving', 'A method for working through problems you haven’t seen before.', ['Breaking problems down', 'Understanding requirements', 'Pseudocode', 'Tracing code', 'Debugging', 'Testing']),
+      { slug: 'variables-and-data-types', title: 'Variables and Data Types', summary: 'The kinds of values programs work with, and how to convert between them.', topics: ['Integers', 'Floating-point numbers', 'Strings', 'Booleans', 'Type conversion', 'Constants', 'Basic operations'], lessons: [FOUNDATIONS_LESSONS[0]!, ...FOUNDATION_EXTENSIONS.variablesAndTypes] },
+      { slug: 'conditional-statements', title: 'Conditional Statements', summary: 'Making decisions in code.', topics: ['if, else and elif', 'Comparison operators', 'Logical operators', 'Nested conditionals'], lessons: [FOUNDATIONS_LESSONS[1]!, ...FOUNDATION_EXTENSIONS.conditionals] },
+      { slug: 'loops', title: 'Loops', summary: 'Repeating work without repeating code.', topics: ['for loops', 'while loops', 'Nested loops', 'break and continue', 'Loop conditions'], lessons: [FOUNDATIONS_LESSONS[2]!, ...FOUNDATION_EXTENSIONS.loops] },
+      { slug: 'functions', title: 'Functions', summary: 'Packaging code so it can be reused.', topics: ['Parameters and arguments', 'Return values', 'Scope', 'Function composition', 'A first look at recursion'], lessons: [FOUNDATIONS_LESSONS[3]!, ...FOUNDATION_EXTENSIONS.functions] },
+      { slug: 'basic-problem-solving', title: 'Basic Problem Solving', summary: 'A method for working through problems you haven’t seen before.', topics: ['Breaking problems down', 'Understanding requirements', 'Pseudocode', 'Tracing code', 'Debugging', 'Testing'], lessons: [FOUNDATIONS_LESSONS[4]!, ...FOUNDATION_EXTENSIONS.problemSolving] },
     ],
   },
   {

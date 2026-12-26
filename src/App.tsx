@@ -22,10 +22,11 @@ import { StudyPlanPage, StudyPlansPage } from './pages/StudyPlansPages'
 import SubmissionsPage from './pages/SubmissionsPage'
 import { TopicPage, TopicsPage } from './pages/TopicsPages'
 
-// These two include Monaco, which is larger than the rest of the app combined.
+// Editor routes include Monaco, which is larger than the rest of the app combined.
 const ProblemPage = lazy(() => import('./pages/ProblemPage'))
 const SubmissionPage = lazy(() => import('./pages/SubmissionPage'))
 const LessonPage = lazy(() => import('./pages/LessonPage'))
+const TryPage = lazy(() => import('./pages/TryPage'))
 
 function Members() {
   const { user } = useAuth()
@@ -67,6 +68,7 @@ export function App() {
       </Route>
       <Route path="reset-password" element={<ResetPasswordPage />} />
       <Route element={<PublicLayout />}>
+        <Route path="try" element={<Suspense fallback={<PageSpinner />}><TryPage /></Suspense>} />
         <Route path="u/:username" element={<ProfilePage />} />
       </Route>
       <Route element={<Members />}>
