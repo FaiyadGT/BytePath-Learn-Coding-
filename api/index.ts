@@ -1,34 +1,25 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Express } from 'express'
+import { config } from '../server/config.ts'
+import { createApp } from '../server/app.ts'
+import { connectEmbedded, connectPostgres } from '../server/db/client.ts'
+import { migrate } from '../server/db/migrate.ts'
+import { syncCurriculum } from '../server/db/sync-curriculum.ts'
+import { syncProblems } from '../server/db/sync-problems.ts'
+import { createExecutor } from '../server/execution/index.ts'
+import { createMailer } from '../server/lib/mailer.ts'
 
 let appPromise: Promise<Express> | undefined
 
-async function getApp(host: string): Promise<Express> {
-  appPromise ??= initialize(host).catch((error: unknown) => {
+async function getApp(): Promise<Express> {
+  appPromise ??= initialize().catch((error: unknown) => {
     appPromise = undefined
     throw error
   })
   return appPromise
 }
 
-async function initialize(host: string): Promise<Express> {
-  // Vercel supplies the canonical request host. Use it for secure cookies and
-  // password reset links when the project has not set APP_URL explicitly.
-  process.env.APP_URL ||= `https://${host}`
-  process.env.TRUST_PROXY ||= '1'
-
-  const [{ config }, { createApp }, { connectEmbedded, connectPostgres }, { migrate }, { syncCurriculum }, { syncProblems }, { createExecutor }, { createMailer }] =
-    await Promise.all([
-      import('../server/config.ts'),
-      import('../server/app.ts'),
-      import('../server/db/client.ts'),
-      import('../server/db/migrate.ts'),
-      import('../server/db/sync-curriculum.ts'),
-      import('../server/db/sync-problems.ts'),
-      import('../server/execution/index.ts'),
-      import('../server/lib/mailer.ts'),
-    ])
-
+async function initialize(): Promise<Express> {
   const db = config.DATABASE_URL ? connectPostgres(config.DATABASE_URL) : await connectEmbedded()
   if (!config.DATABASE_URL) {
     console.warn('DATABASE_URL is not set; this Vercel instance is using an in-memory database.')
@@ -60,8 +51,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
   }
 
   try {
-    const host = req.headers.host ?? 'bytepath-eight.vercel.app'
-    const app = await getApp(host)
+    const app = await getApp()
     req.url = path
     ;(app as unknown as (request: IncomingMessage, response: ServerResponse) => void)(req, res)
   } catch (error) {

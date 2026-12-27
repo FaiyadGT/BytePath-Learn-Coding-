@@ -7,14 +7,21 @@ const optional = z
   .string()
   .optional()
   .transform((v) => v || undefined)
+const defaultAppUrl = process.env.VERCEL_PROJECT_PRODUCTION_URL
+  ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+  : process.env.VERCEL_URL
+    ? `https://${process.env.VERCEL_URL}`
+    : process.env.NODE_ENV === 'production'
+      ? 'https://bytepath-eight.vercel.app'
+      : 'http://localhost:5173'
 
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
   PORT: z.coerce.number().int().default(4000),
   /** Public origin of the client; used in emailed links and the CSRF origin check. */
-  APP_URL: z.url().default('http://localhost:5173'),
+  APP_URL: z.url().default(defaultAppUrl),
   /** Set to 1 when running behind one reverse proxy, so rate limits see real client IPs. */
-  TRUST_PROXY: z.coerce.number().int().default(0),
+  TRUST_PROXY: z.coerce.number().int().default(process.env.NODE_ENV === 'production' ? 1 : 0),
 
   /** PostgreSQL connection string. Without it, an embedded Postgres in PGLITE_DIR is used. */
   DATABASE_URL: optional,
