@@ -1,13 +1,13 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Express } from 'express'
-import { config } from '../server/config.ts'
-import { createApp } from '../server/app.ts'
-import { connectEmbedded, connectPostgres } from '../server/db/client.ts'
-import { migrate } from '../server/db/migrate.ts'
-import { syncCurriculum } from '../server/db/sync-curriculum.ts'
-import { syncProblems } from '../server/db/sync-problems.ts'
-import { createExecutor } from '../server/execution/index.ts'
-import { createMailer } from '../server/lib/mailer.ts'
+import { config } from './config.ts'
+import { createApp } from './app.ts'
+import { connectEmbedded, connectPostgres } from './db/client.ts'
+import { migrate } from './db/migrate.ts'
+import { syncCurriculum } from './db/sync-curriculum.ts'
+import { syncProblems } from './db/sync-problems.ts'
+import { createExecutor } from './execution/index.ts'
+import { createMailer } from './lib/mailer.ts'
 
 let appPromise: Promise<Express> | undefined
 
