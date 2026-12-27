@@ -39,6 +39,8 @@ NODE_ENV=production npm start    # serves the API and the built client on PORT
 
 Set `DATABASE_URL`, `APP_URL` (use `https` so cookies are marked secure), `SMTP_URL`, and `TRUST_PROXY=1` if you are behind a reverse proxy. Migrations and problem updates are applied at startup.
 
+Vercel serves the Vite client and routes `/api/*` to the existing server through a Node.js Function. Set `DATABASE_URL` in the Vercel project to a persistent PostgreSQL database before using accounts or saved progress. Without it, the function uses in-memory PostgreSQL, and its data is cleared when that function instance restarts.
+
 Rate limits and the one-run-at-a-time rule are kept in memory, so they apply per server process.
 
 ## Project layout
