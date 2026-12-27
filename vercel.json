@@ -4,8 +4,8 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "functions": {
-    "api/index.js": {
-      "includeFiles": "server/db/migrations/**/*.sql"
+    "api/index.ts": {
+      "includeFiles": "{api/_bundle.js,server/db/migrations/**/*.sql}"
     }
   },
   "rewrites": [
