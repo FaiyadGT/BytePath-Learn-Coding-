@@ -2,6 +2,8 @@
 
 A coding practice platform: solve algorithm problems in the browser, run them against real test cases in Python, Java, C++ or JavaScript, and track your progress.
 
+Live site: [https://bytepath-eight.vercel.app/](https://bytepath-eight.vercel.app/)
+
 ## Run it locally
 
 You need Node 22 or newer, and Docker if you want to run code locally.
