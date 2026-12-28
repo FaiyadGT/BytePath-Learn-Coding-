@@ -1,6 +1,7 @@
 import { INTRODUCTION_LESSONS } from './level0-introduction.ts'
 import { FOUNDATIONS_LESSONS } from './level0-foundations.ts'
 import { FOUNDATION_EXTENSIONS } from './level0-extensions.ts'
+import { scriptsToFunctions } from './level0-bridge.ts'
 import type { LessonDefinition, LevelDefinition, ModuleDefinition } from './types.ts'
 
 const planned = (slug: string, title: string, summary: string, topics: string[]): ModuleDefinition => ({ slug, title, summary, topics, lessons: [] })
@@ -26,7 +27,7 @@ export const CURRICULUM: LevelDefinition[] = [
       { slug: 'conditional-statements', title: 'Conditional Statements', summary: 'Making decisions in code.', topics: ['if, else and elif', 'Comparison operators', 'Logical operators', 'Nested conditionals'], lessons: [FOUNDATIONS_LESSONS[1]!, ...FOUNDATION_EXTENSIONS.conditionals] },
       { slug: 'loops', title: 'Loops', summary: 'Repeating work without repeating code.', topics: ['for loops', 'while loops', 'Nested loops', 'break and continue', 'Loop conditions'], lessons: [FOUNDATIONS_LESSONS[2]!, ...FOUNDATION_EXTENSIONS.loops] },
       { slug: 'functions', title: 'Functions', summary: 'Packaging code so it can be reused.', topics: ['Parameters and arguments', 'Return values', 'Scope', 'Function composition', 'A first look at recursion'], lessons: [FOUNDATIONS_LESSONS[3]!, ...FOUNDATION_EXTENSIONS.functions] },
-      { slug: 'basic-problem-solving', title: 'Basic Problem Solving', summary: 'A method for working through problems you haven’t seen before.', topics: ['Breaking problems down', 'Understanding requirements', 'Pseudocode', 'Tracing code', 'Debugging', 'Testing'], lessons: [FOUNDATIONS_LESSONS[4]!, ...FOUNDATION_EXTENSIONS.problemSolving] },
+      { slug: 'basic-problem-solving', title: 'Basic Problem Solving', summary: 'A method for working through problems you haven’t seen before.', topics: ['Breaking problems down', 'Understanding requirements', 'Pseudocode', 'Tracing code', 'Debugging', 'Testing', 'Moving to the problem editor'], lessons: [FOUNDATIONS_LESSONS[4]!, ...FOUNDATION_EXTENSIONS.problemSolving, scriptsToFunctions] },
     ],
   },
   {

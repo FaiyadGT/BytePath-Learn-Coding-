@@ -23,7 +23,7 @@ const variablesAndTypes: LessonDefinition = {
         { line: 1, note: 'count refers to the integer 4.', vars: { count: '4' } },
         { line: 2, note: 'label is text. The quotation marks are part of the code, not the value.', vars: { count: '4', label: '"4"' } },
         { line: 3, note: 'Both values are integers, so Python adds them.', vars: { count: '4', label: '"4"' }, output: '8' },
-        { line: 4, note: 'Both values are strings, so Python joins their text.', vars: { count: '4', label: '"4"' }, output: '8\n44' },
+        { line: 4, note: 'Both values are strings, so Python joins their text.', vars: { count: '4', label: '"4"' }, output: '44' },
       ],
     },
     {
@@ -144,8 +144,7 @@ const conditionals: LessonDefinition = {
         { line: 2, note: '85 >= 90 is False, so the A block is skipped.', vars: { score: '85' } },
         { line: 4, note: '85 >= 80 is True, so Python chooses the B block.', vars: { score: '85' } },
         { line: 5, note: 'The selected block stores B in grade.', vars: { score: '85', grade: '"B"' } },
-        { line: 8, note: 'Because a previous branch matched, else is skipped.', vars: { score: '85', grade: '"B"' } },
-        { line: 9, note: 'The chosen grade is printed.', vars: { score: '85', grade: '"B"' }, output: 'B' },
+        { line: 8, note: 'Because a branch already matched, else is skipped. The chosen grade is printed.', vars: { score: '85', grade: '"B"' }, output: 'B' },
       ],
     },
     {
@@ -208,10 +207,10 @@ const loops: LessonDefinition = {
         { line: 1, note: 'The first value from range is 1.', vars: { number: '1' } },
         { line: 2, note: 'The indented block runs and prints 1.', vars: { number: '1' }, output: '1' },
         { line: 1, note: 'The next value is 2, so the block runs again.', vars: { number: '2' } },
-        { line: 2, note: 'This pass prints 2.', vars: { number: '2' }, output: '1\n2' },
+        { line: 2, note: 'This pass prints 2.', vars: { number: '2' }, output: '2' },
         { line: 1, note: 'The last value is 3. The stop value 4 is not included.', vars: { number: '3' } },
-        { line: 2, note: 'The final pass prints 3.', vars: { number: '3' }, output: '1\n2\n3' },
-        { line: 3, note: 'The loop ends and execution continues after its block.', vars: { number: '3' }, output: '1\n2\n3\nDone' },
+        { line: 2, note: 'The final pass prints 3.', vars: { number: '3' }, output: '3' },
+        { line: 3, note: 'The loop ends and execution continues after its block.', vars: { number: '3' }, output: 'Done' },
       ],
     },
     {

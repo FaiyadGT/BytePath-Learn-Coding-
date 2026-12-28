@@ -1,4 +1,5 @@
-import Editor from '@monaco-editor/react'
+import Editor, { type OnMount } from '@monaco-editor/react'
+import { useEffect, useRef, useState } from 'react'
 import type { Language } from '../../../shared/types'
 import { THEME } from '../../lib/monaco'
 import { Skeleton } from '../ui/States'
@@ -10,6 +11,7 @@ export function CodeEditor({
   fontSize,
   readOnly = false,
   path,
+  errorLine = null,
 }: {
   language: Language
   value: string
@@ -18,13 +20,26 @@ export function CodeEditor({
   readOnly?: boolean
   /** One undo history per path. */
   path: string
+  /** Marks the line an error points to. */
+  errorLine?: number | null
 }) {
+  const [editor, setEditor] = useState<Parameters<OnMount>[0] | null>(null)
+  const marks = useRef<ReturnType<Parameters<OnMount>[0]['createDecorationsCollection']> | null>(null)
+  useEffect(() => {
+    if (!editor) return
+    marks.current ??= editor.createDecorationsCollection()
+    const line = errorLine !== null && errorLine <= (editor.getModel()?.getLineCount() ?? 0) ? errorLine : null
+    if (line === null) return marks.current.clear()
+    marks.current.set([{ range: { startLineNumber: line, startColumn: 1, endLineNumber: line, endColumn: 1 }, options: { isWholeLine: true, className: 'code-error-line' } }])
+    editor.revealLineInCenterIfOutsideViewport(line)
+  }, [editor, errorLine])
   return (
     <Editor
       language={language}
       path={path}
       value={value}
       theme={THEME}
+      onMount={setEditor}
       onChange={(code) => onChange?.(code ?? '')}
       loading={<Skeleton className="m-4 h-40 w-full" />}
       options={{

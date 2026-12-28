@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { DIFFICULTIES } from '../../shared/types'
 import { useProblems, useTopics } from '../api/queries'
+import { NewcomerNotice } from '../components/learn/NewcomerNotice'
 import { ProblemRows, ProblemTableHead } from '../components/problems/ProblemTable'
 import { Button } from '../components/ui/Button'
 import { PageHeader } from '../components/ui/Card'
@@ -69,6 +70,7 @@ export default function ProblemsPage() {
   return (
     <>
       <PageHeader title="Problems" />
+      <NewcomerNotice />
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <div className="relative w-full sm:w-64">

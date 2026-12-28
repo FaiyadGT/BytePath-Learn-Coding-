@@ -1,14 +1,16 @@
 import { Award, BookOpenCheck, CheckCircle2, Flame, UserPlus } from 'lucide-react'
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { type ActivityItem, type CoreStats, LANGUAGE_LABELS } from '../../shared/types'
+import { type ActivityItem, type CoreStats, type DashboardData, LANGUAGE_LABELS } from '../../shared/types'
 import { useDashboard } from '../api/queries'
+import { finishedLessonToday, PathCard, TodayCard } from '../components/learn/BeginnerDashboard'
 import { DifficultyBreakdown, SolvedLine, StatStrip } from '../components/stats/Progress'
 import { DifficultyBadge, StatusIcon, VerdictLabel } from '../components/ui/Badges'
 import { ButtonLink } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
 import { EmptyState, ErrorState, Skeleton } from '../components/ui/States'
 import { useUser } from '../hooks/useAuth'
-import { useTitle } from '../hooks/useBrowser'
+import { storage, useTitle } from '../hooks/useBrowser'
 import { ContinueCard } from './LearnPage'
 import { formatPercent, plural, timeAgo } from '../lib/format'
 
@@ -23,16 +25,53 @@ function streakMessage(s: CoreStats): string {
   return s.activeToday ? 'You’ve already kept your streak going today.' : 'Solve a problem today to keep your streak.'
 }
 
+/** Problems solved before the dashboard switches from lessons to practice. */
+const SETTLED_IN = 3
+
 const ROW = 'flex items-center justify-between gap-4 px-5 py-3 transition-colors hover:bg-raised focus-visible:-outline-offset-2'
 
 export default function DashboardPage() {
   useTitle('Dashboard')
   const user = useUser()
   const { data, isPending, error, refetch } = useDashboard()
+  const fullKey = `bytepath:full-dashboard:${user.id}`
+  const [full, setFull] = useState(() => storage.get(fullKey) === 'yes')
 
   if (isPending) return <DashboardSkeleton />
   if (error) return <ErrorState error={error} onRetry={() => void refetch()} />
   const { stats, daily, dueReviews, recommended, recentSubmissions, activity, learning } = data
+
+  // Streaks and acceptance rates mean little before someone has found their feet.
+  if (!full && learning.next && stats.solved < SETTLED_IN) {
+    return (
+      <div className="space-y-6">
+        <div>
+          <h1 className="font-display text-2xl font-semibold tracking-tight">
+            {greeting()}, {user.displayName}
+          </h1>
+          <p className="mt-1 text-ink-3">
+            {finishedLessonToday(activity)
+              ? 'You finished a lesson today. The next one is here whenever you want it.'
+              : learning.completed
+                ? 'One lesson at a time. Here’s your next step.'
+                : 'Welcome. Start here, and don’t worry about the rest of the site yet.'}
+          </p>
+        </div>
+        <TodayCard next={learning.next} first={!learning.completed} />
+        <DueReviews problems={dueReviews} />
+        <div className="grid items-start gap-6 lg:grid-cols-2">
+          <PathCard
+            learning={learning}
+            onShowAll={() => {
+              storage.set(fullKey, 'yes')
+              setFull(true)
+            }}
+          />
+          <ActivityCard activity={activity} />
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div className="space-y-6">
@@ -51,21 +90,7 @@ export default function DashboardPage() {
 
       <ContinueCard learning={learning} compact />
 
-      {dueReviews.length > 0 && (
-        <Card title="Ready for a quick review" flush>
-          <p className="px-5 py-3 text-sm text-ink-3">Solved problems return after a day, then wait longer after each successful review.</p>
-          <ul className="divide-y divide-line">
-            {dueReviews.map((problem) => (
-              <li key={problem.slug}>
-                <Link to={`/problems/${problem.slug}`} className={ROW}>
-                  <span className="min-w-0 truncate font-medium">{problem.title}</span>
-                  <span className="shrink-0 text-sm text-accent">Review now</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </Card>
-      )}
+      <DueReviews problems={dueReviews} />
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <Card className="flex flex-col [&>div]:flex [&>div]:flex-1 [&>div]:flex-col">
@@ -148,15 +173,40 @@ export default function DashboardPage() {
           )}
         </Card>
 
-        <Card title="Activity" flush action={<Link to="/achievements" className="text-sm text-ink-3 hover:text-ink">Achievements</Link>}>
-          <ul className="divide-y divide-line">
-            {activity.map((a) => (
-              <ActivityRow key={a.type + a.createdAt + (a.achievement?.id ?? a.lesson?.slug ?? '')} item={a} />
-            ))}
-          </ul>
-        </Card>
+        <ActivityCard activity={activity} />
       </div>
     </div>
+  )
+}
+
+function DueReviews({ problems }: { problems: DashboardData['dueReviews'] }) {
+  if (!problems.length) return null
+  return (
+    <Card title="Ready for a quick review" flush>
+      <p className="px-5 py-3 text-sm text-ink-3">Solved problems return after a day, then wait longer after each successful review.</p>
+      <ul className="divide-y divide-line">
+        {problems.map((problem) => (
+          <li key={problem.slug}>
+            <Link to={`/problems/${problem.slug}`} className={ROW}>
+              <span className="min-w-0 truncate font-medium">{problem.title}</span>
+              <span className="shrink-0 text-sm text-accent">Review now</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  )
+}
+
+function ActivityCard({ activity }: { activity: ActivityItem[] }) {
+  return (
+    <Card title="Activity" flush action={<Link to="/achievements" className="text-sm text-ink-3 hover:text-ink">Achievements</Link>}>
+      <ul className="divide-y divide-line">
+        {activity.map((a) => (
+          <ActivityRow key={a.type + a.createdAt + (a.achievement?.id ?? a.lesson?.slug ?? '')} item={a} />
+        ))}
+      </ul>
+    </Card>
   )
 }
 

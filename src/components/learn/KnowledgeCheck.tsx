@@ -25,7 +25,7 @@ export function KnowledgeCheck({ slug, check, result, onEarned }: { slug: string
       {
         onSuccess: (data) => {
           setRetrying(false)
-          onEarned(data.earned)
+          if ('earned' in data) onEarned(data.earned)
         },
         onError: (e) => toast(errorMessage(e), 'error'),
       },

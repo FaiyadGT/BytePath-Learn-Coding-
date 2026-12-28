@@ -1,5 +1,6 @@
 import { ArrowRight, BookOpen, ListChecks, Route, Timer } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import { NewcomerNotice } from '../components/learn/NewcomerNotice'
 import { PageHeader } from '../components/ui/Card'
 import { useTitle } from '../hooks/useBrowser'
 
@@ -15,6 +16,7 @@ export default function PracticePage() {
   return (
     <>
       <PageHeader title="Practice">Put what you’ve learned to work on real problems.</PageHeader>
+      <NewcomerNotice />
       <ul className="grid grid-cols-1 gap-4 md:grid-cols-2">
         {AREAS.map(({ to, icon: Icon, title, text }) => (
           <li key={to}>

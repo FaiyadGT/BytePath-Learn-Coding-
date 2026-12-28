@@ -12,6 +12,20 @@ const whatIsProgramming: LessonDefinition = {
   ],
   sections: [
     {
+      kind: 'playground',
+      title: 'Run your first program',
+      body: `The box below holds a small program, three lines long. Press **Run** and the computer carries out each line in turn. Whatever the program prints appears under **Output**.
+
+You don’t need to understand every symbol yet. Run it once, then change something and run it again.`,
+      code: 'print("Hello!")\nprint("Coffee and cake cost")\nprint(3 + 4)',
+      output: 'Hello!\nCoffee and cake cost\n7',
+      tries: [
+        'Replace `Hello!` with your own name. Keep the quotation marks.',
+        'Change `3` to `10`. The computer works out the new total for you.',
+        'Delete one quotation mark and run it. You will see an error message, which is normal and does no harm. Press Reset to put the program back.',
+      ],
+    },
+    {
       kind: 'text',
       title: 'Instructions a computer can follow',
       body: `A **program** is a list of instructions that a computer can carry out. Everything a computer does, from showing this page to playing a video, is the result of a program someone wrote.

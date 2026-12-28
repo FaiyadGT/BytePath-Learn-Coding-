@@ -33,3 +33,9 @@
     transition-duration: 1ms !important;
   }
 }
+
+/* The line an error message points to, inside the code editor. */
+.code-error-line {
+  background: rgb(217 80 122 / 0.16);
+  box-shadow: inset 2px 0 0 #d9507a;
+}

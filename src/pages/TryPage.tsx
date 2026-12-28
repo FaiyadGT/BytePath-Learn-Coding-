@@ -1,5 +1,6 @@
 import { Check, Play } from 'lucide-react'
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import type { Language } from '../../shared/types'
 import { useTryCode } from '../api/queries'
 import { CaseView } from '../components/workspace/CaseView'
@@ -25,7 +26,7 @@ const DEMO_CODE = [
 const LANGUAGE: Language = 'python'
 
 export default function TryPage() {
-  useTitle('Try a sample problem')
+  useTitle('Try an interview problem')
   const [code, setCode] = useState(DEMO_CODE)
   const run = useTryCode()
 
@@ -36,9 +37,16 @@ export default function TryPage() {
 
   return (
     <div>
-      <PageHeader title="Try a sample problem">
-        Run real Python against visible test cases. Your edits stay on this page; create an account to save progress.
+      <PageHeader title="Try an interview problem">
+        For people who already know functions, loops and lists. Edit the Python solution and run it against the sample cases.
       </PageHeader>
+      <p className="mb-6 rounded-lg border border-line bg-panel px-5 py-3 text-ink-2">
+        Never coded before?{' '}
+        <Link to="/start" className="font-medium text-ink underline decoration-line-strong underline-offset-4 hover:decoration-ink">
+          Start with the first lesson instead
+        </Link>
+        . It assumes nothing.
+      </p>
       <div className="grid gap-5 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
         <Card title="1. Two Sum">
           <div className="space-y-4 text-ink-2">

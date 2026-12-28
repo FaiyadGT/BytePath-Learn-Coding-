@@ -462,7 +462,7 @@ describe.skipIf(!python)('lessons', () => {
     const lessons = body.levels[0]!.modules[0]!.lessons
     expect(lessons.map((l) => l.status)).toEqual(['available', 'locked', 'locked'])
     expect(body.levels[1]!.modules[0]!.lessons).toEqual([])
-    expect(body.learning).toMatchObject({ completed: 0, next: { slug: FIRST, moduleCompleted: 0 } })
+    expect(body.learning).toMatchObject({ completed: 0, next: { slug: FIRST, moduleCompleted: 0, progress: { checksCorrect: 0, checksTotal: 3, exerciseSolved: false } } })
 
     const locked = (await lesson(client, 'languages-and-syntax')).body
     expect(locked.locked).toEqual({ slug: FIRST, title: 'What is programming?' })
@@ -493,6 +493,31 @@ describe.skipIf(!python)('lessons', () => {
     expect(section).toMatchObject({ result: { chosen: 1, correct: true } })
     expect((await client.post(`/lessons/${FIRST}/checks/order`, { answer: 9 })).status).toBe(400)
     expect((await client.post(`/lessons/${FIRST}/checks/nope`, { answer: 0 })).status).toBe(404)
+  })
+
+  it('opens the first lesson to visitors, without giving away answers or storing anything', async () => {
+    const guest = new Client()
+    const { status, body } = await guest.get<LessonDetail>('/try/lesson')
+    expect(status).toBe(200)
+    expect(body).toMatchObject({ slug: FIRST, locked: null, progress: { checksCorrect: 0, exerciseSolved: false }, exercise: { solution: null } })
+    expect(JSON.stringify(body)).not.toContain('explanation')
+
+    const count = async () => (await db.query<{ n: number }>('select (select count(*) from check_attempts)::int + (select count(*) from exercise_attempts)::int as n'))[0]!.n
+    const before = await count()
+    expect((await guest.post('/try/lesson/checks/order', { answer: 1 })).body).toMatchObject({ result: { correct: true, answer: 1 } })
+    expect((await guest.post('/try/lesson/checks/nope', { answer: 1 })).status).toBe(404)
+    expect((await guest.post('/try/lesson/playground', { code: 'print(input())', input: 'hey' })).body).toEqual({ status: 'ok', output: 'hey', errorMessage: null })
+    expect((await guest.post('/try/lesson/exercise/submit', { code: 'print("no")' })).body).toMatchObject({ result: { verdict: 'Wrong Answer' }, solution: null })
+    expect((await guest.post('/try/lesson/exercise/submit', { code: GOOD })).body).toMatchObject({ result: { verdict: 'Accepted' }, solution: expect.stringContaining('learning to code') })
+    expect(await count()).toBe(before)
+    expect((await guest.get(`/lessons/${FIRST}`)).status).toBe(401)
+  })
+
+  it('runs lesson examples only in lessons that are open', async () => {
+    const { client } = await newUser()
+    expect((await client.post(`/lessons/${FIRST}/playground`, { code: 'print(1 + 1)' })).body).toMatchObject({ status: 'ok', output: '2' })
+    expect((await client.post('/lessons/languages-and-syntax/playground', { code: 'print(1)' })).status).toBe(403)
+    expect((await client.post(`/lessons/${FIRST}/playground`, { code: 'print(1)', input: 'x'.repeat(2001) })).status).toBe(400)
   })
 
   it('completes a lesson after the checks and the exercise, and opens the next', async () => {

@@ -1,7 +1,7 @@
 import clsx from 'clsx'
 import { ArrowRight, CheckCircle2, Circle, Clock, Lock, Target } from 'lucide-react'
 import { lazy, Suspense, useEffect } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useLocation, useParams } from 'react-router-dom'
 import type { Achievement, LessonDetail, LessonSection } from '../../shared/types'
 import { ApiError } from '../api/client'
 import { reportStudyTime, useLesson } from '../api/learn'
@@ -14,6 +14,7 @@ import { EmptyState, ErrorState, PageSpinner, Skeleton } from '../components/ui/
 import { useToast } from '../components/ui/Toast'
 import { useTitle } from '../hooks/useBrowser'
 
+const Playground = lazy(() => import('../components/learn/Playground'))
 const LessonExercise = lazy(() => import('../components/learn/LessonExercise'))
 
 const HEARTBEAT_SECONDS = 30
@@ -64,14 +65,20 @@ export default function LessonPage() {
 
 const anchor = (i: number) => `section-${i}`
 
-function Lesson({ lesson }: { lesson: LessonDetail }) {
+/** `guest` is for visitors trying the first lesson without an account. */
+export function Lesson({ lesson, guest = false }: { lesson: LessonDetail; guest?: boolean }) {
+  // The page loads after the address is set, so the browser can't scroll to a section by itself.
+  const { hash } = useLocation()
+  useEffect(() => {
+    if (hash) document.getElementById(hash.slice(1))?.scrollIntoView()
+  }, [hash])
   const toast = useToast()
   const onEarned = (earned: Achievement[]) => earned.forEach((a) => toast(`Achievement earned: ${a.title}`))
   const { progress } = lesson
   const done = progress.completedAt !== null
 
   const outline = [
-    ...lesson.sections.flatMap((s, i) => (s.kind === 'text' && s.title ? [{ id: anchor(i), label: s.title }] : [])),
+    ...lesson.sections.flatMap((s, i) => ((s.kind === 'text' || s.kind === 'playground') && s.title ? [{ id: anchor(i), label: s.title }] : [])),
     { id: 'exercise', label: 'Practice exercise' },
     { id: 'summary', label: 'Summary' },
   ]
@@ -79,12 +86,18 @@ function Lesson({ lesson }: { lesson: LessonDetail }) {
   return (
     <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_240px]">
       <article className="min-w-0 max-w-3xl">
-        <BackLink to="/learn">
-          Level {lesson.levelNumber}: {lesson.moduleTitle}
-        </BackLink>
-        <p className="text-sm text-ink-3">
-          Lesson {lesson.position.index} of {lesson.position.total}
-        </p>
+        {guest ? (
+          <p className="text-sm text-ink-3">Your first lesson. No account and no experience needed.</p>
+        ) : (
+          <>
+            <BackLink to="/learn">
+              Level {lesson.levelNumber}: {lesson.moduleTitle}
+            </BackLink>
+            <p className="text-sm text-ink-3">
+              Lesson {lesson.position.index} of {lesson.position.total}
+            </p>
+          </>
+        )}
         <h1 className="mt-1 font-display text-3xl font-semibold tracking-tight">{lesson.title}</h1>
         <p className="mt-2 flex items-center gap-1.5 text-sm text-ink-3">
           <Clock size={14} aria-hidden /> About {lesson.minutes} minutes
@@ -95,23 +108,32 @@ function Lesson({ lesson }: { lesson: LessonDetail }) {
           )}
         </p>
 
-        <section className="mt-8 rounded-lg border border-line bg-panel p-5">
-          <h2 className="mb-3 flex items-center gap-2 font-semibold">
-            <Target size={16} className="text-accent" aria-hidden /> By the end of this lesson, you will be able to
-          </h2>
-          <ul className="space-y-1.5 text-ink-2">
-            {lesson.objectives.map((o) => (
-              <li key={o} className="flex gap-2.5">
-                <span className="mt-2.5 h-1 w-1 shrink-0 rounded-full bg-ink-3" aria-hidden />
-                <RichText text={o} />
-              </li>
-            ))}
-          </ul>
-        </section>
+        {guest && (
+          <p className="mt-4 max-w-2xl text-lg text-ink-2">
+            You’ll run a real program, answer {lesson.progress.checksTotal} short questions, and write two lines of code yourself. Mistakes are free, and you can try as often as you like.
+          </p>
+        )}
+
+        {/* Visitors get the plain introduction above instead, so the first program is in view. */}
+        {!guest && (
+          <section className="mt-8 rounded-lg border border-line bg-panel p-5">
+            <h2 className="mb-3 flex items-center gap-2 font-semibold">
+              <Target size={16} className="text-accent" aria-hidden /> By the end of this lesson, you will be able to
+            </h2>
+            <ul className="space-y-1.5 text-ink-2">
+              {lesson.objectives.map((o) => (
+                <li key={o} className="flex gap-2.5">
+                  <span className="mt-2.5 h-1 w-1 shrink-0 rounded-full bg-ink-3" aria-hidden />
+                  <RichText text={o} />
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
 
         <div className="mt-10 space-y-8">
           {lesson.sections.map((section, i) => (
-            <Section key={i} id={anchor(i)} section={section} slug={lesson.slug} onEarned={onEarned} />
+            <Section key={i} index={i} id={anchor(i)} section={section} slug={lesson.slug} onEarned={onEarned} />
           ))}
         </div>
 
@@ -125,7 +147,7 @@ function Lesson({ lesson }: { lesson: LessonDetail }) {
           </div>
         </section>
 
-        <Completion lesson={lesson} />
+        <Completion lesson={lesson} guest={guest} />
       </article>
 
       <aside className="hidden lg:block">
@@ -166,7 +188,7 @@ function Requirement({ done, children }: { done: boolean; children: React.ReactN
   )
 }
 
-function Section({ id, section, slug, onEarned }: { id: string; section: LessonSection; slug: string; onEarned: (a: Achievement[]) => void }) {
+function Section({ id, index, section, slug, onEarned }: { id: string; index: number; section: LessonSection; slug: string; onEarned: (a: Achievement[]) => void }) {
   switch (section.kind) {
     case 'text':
       return (
@@ -220,12 +242,24 @@ function Section({ id, section, slug, onEarned }: { id: string; section: LessonS
           <ExpressionView section={section} />
         </section>
       )
+    case 'playground':
+      return (
+        <section id={id} className="scroll-mt-20">
+          {section.title && <h2 className="mb-3 font-display text-xl font-semibold tracking-tight">{section.title}</h2>}
+          <div className="mb-4 text-[15px]">
+            <RichText text={section.body} />
+          </div>
+          <Suspense fallback={<Skeleton className="h-72" />}>
+            <Playground slug={slug} section={section} index={index} />
+          </Suspense>
+        </section>
+      )
     case 'check':
       return <KnowledgeCheck slug={slug} check={section.check} result={section.result} onEarned={onEarned} />
   }
 }
 
-function Completion({ lesson }: { lesson: LessonDetail }) {
+function Completion({ lesson, guest }: { lesson: LessonDetail; guest: boolean }) {
   const { progress, next } = lesson
   const done = progress.completedAt !== null
   const left = [
@@ -248,24 +282,35 @@ function Completion({ lesson }: { lesson: LessonDetail }) {
         ))}
       </ul>
       <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-3 border-t border-line pt-5">
-        {done ? (
+        {done && guest ? (
+          <div className="w-full">
+            <p className="font-medium">You’ve written and run your first program.</p>
+            <p className="mt-1 text-ink-2">Create a free account to save this lesson{next ? ` and open the next one, “${next.title}”` : ''}.</p>
+            <ButtonLink to="/signup" state={{ from: next ? `/learn/${next.slug}` : '/learn' }} variant="primary" size="lg" className="mt-4">
+              Save my progress and continue
+            </ButtonLink>
+          </div>
+        ) : done ? (
           next ? (
             <ButtonLink to={`/learn/${next.slug}`} variant="primary">
               Next lesson: {next.title} <ArrowRight size={15} aria-hidden />
             </ButtonLink>
           ) : (
             <>
-              <p className="text-ink-2">That’s every lesson written so far. More modules are on the way.</p>
-              <ButtonLink to="/practice">Practise what you’ve learned</ButtonLink>
+              <p className="w-full text-ink-2">That’s every lesson written so far. You’re ready for a real problem, and Fizz Buzz uses only what you already know.</p>
+              <ButtonLink to="/problems/fizz-buzz" variant="primary">
+                Solve your first problem <ArrowRight size={15} aria-hidden />
+              </ButtonLink>
+              <ButtonLink to="/study-plans/first-steps">See the First steps plan</ButtonLink>
             </>
           )
         ) : (
           <p className="flex items-center gap-2 text-ink-2">
             <Lock size={15} className="text-ink-3" aria-hidden />
-            To finish this lesson, {left.join(' and ')}.{next ? ` Then “${next.title}” opens.` : ''}
+            To finish this lesson, {left.join(' and ')}.{guest ? ' Your progress is kept in this browser.' : next ? ` Then “${next.title}” opens.` : ''}
           </p>
         )}
-        {done && (
+        {done && !guest && (
           <Link to="/learn" className="text-sm text-ink-3 hover:text-ink">
             Back to the course
           </Link>

@@ -103,6 +103,19 @@ function Description({ problem, locked }: { problem: ProblemDetail; locked: bool
         ))}
       </div>
 
+      <details className="group rounded-md border border-line">
+        <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2.5 text-sm font-medium text-ink-2 hover:text-ink">
+          <ChevronRight size={15} className="text-ink-3 transition-transform group-open:rotate-90" aria-hidden />
+          New to this editor? How your code is run
+        </summary>
+        <ul className="list-disc space-y-1.5 pb-3 pl-9 pr-3 text-ink-2 marker:text-ink-3">
+          <li>Write your code inside the function that’s already there. Keep its name and its parameters.</li>
+          <li>The parameters already hold the input, so there is nothing to read in.</li>
+          <li>Return your answer. Printed text is shown to you for debugging but isn’t checked.</li>
+          <li>Run tries the sample cases. Submit checks every case and records the attempt.</li>
+        </ul>
+      </details>
+
       <Section title="Input and output">
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-ink-2">
           <dt className="text-ink-3">Input</dt>

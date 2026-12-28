@@ -26,6 +26,7 @@ import { TopicPage, TopicsPage } from './pages/TopicsPages'
 const ProblemPage = lazy(() => import('./pages/ProblemPage'))
 const SubmissionPage = lazy(() => import('./pages/SubmissionPage'))
 const LessonPage = lazy(() => import('./pages/LessonPage'))
+const StartPage = lazy(() => import('./pages/StartPage'))
 const TryPage = lazy(() => import('./pages/TryPage'))
 
 function Members() {
@@ -68,6 +69,7 @@ export function App() {
       </Route>
       <Route path="reset-password" element={<ResetPasswordPage />} />
       <Route element={<PublicLayout />}>
+        <Route path="start" element={<Suspense fallback={<PageSpinner />}><StartPage /></Suspense>} />
         <Route path="try" element={<Suspense fallback={<PageSpinner />}><TryPage /></Suspense>} />
         <Route path="u/:username" element={<ProfilePage />} />
       </Route>

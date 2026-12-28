@@ -21,6 +21,7 @@ import { useUser } from '../hooks/useAuth'
 import { useDebounced, useMediaQuery, useStored, useTitle } from '../hooks/useBrowser'
 import { drafts, LANGUAGE_KEY, parseLanguage } from '../lib/drafts'
 import { formatCode } from '../lib/format-code'
+import { errorLine } from '../lib/recovery'
 
 export default function ProblemPage() {
   const { slug = '' } = useParams()
@@ -112,10 +113,13 @@ function Workspace({ problem }: { problem: ProblemDetail }) {
   const [problemTab, setProblemTab] = useState<ProblemTab>('description')
   const [resultTab, setResultTab] = useState<'cases' | 'result'>('cases')
   const [outcome, setOutcome] = useState<Outcome>({ kind: 'idle' })
+  /** Cleared by the next edit, since line numbers move. */
+  const [marked, setMarked] = useState<{ line: number; language: Language } | null>(null)
   const [mobileView, setMobileView] = useState<'problem' | 'code'>('problem')
 
   const setCode = useCallback(
     (next: string) => {
+      setMarked(null)
       dirtyLanguages.current.add(language)
       if (attemptedSync.current.get(language) !== next) attemptedSync.current.delete(language)
       setCodes((all) => ({ ...all, [language]: next }))
@@ -146,12 +150,22 @@ function Workspace({ problem }: { problem: ProblemDetail }) {
     setResultTab('result')
     setMobileView('code')
     setOutcome({ kind: 'pending', action })
+    setMarked(null)
+    const mark = (message: string | null) => {
+      const line = language === 'python' ? errorLine(message) : null
+      // Typing during the run may have moved the line.
+      if (line !== null && latest.current.code === code) setMarked({ line, language })
+    }
     try {
       const attempt = { language, code }
-      if (action === 'run') setOutcome({ kind: 'run', result: await run.mutateAsync(attempt) })
-      else {
+      if (action === 'run') {
+        const result = await run.mutateAsync(attempt)
+        setOutcome({ kind: 'run', result, language })
+        mark(result.errorMessage)
+      } else {
         const { submission, earned } = await submit.mutateAsync(attempt)
         setOutcome({ kind: 'submit', submission })
+        mark(submission.errorMessage)
         for (const a of earned) toast(`Achievement earned: ${a.title}`)
       }
     } catch (error) {
@@ -212,13 +226,13 @@ function Workspace({ problem }: { problem: ProblemDetail }) {
             canReset={code !== starter}
           />
           <div className="min-h-0 flex-1">
-            <CodeEditor language={language} value={code} onChange={setCode} fontSize={fontSize} path={`${problem.slug}/${language}`} />
+            <CodeEditor language={language} value={code} onChange={setCode} fontSize={fontSize} path={`${problem.slug}/${language}`} errorLine={marked?.language === language ? marked.line : null} />
           </div>
         </div>
       </Panel>
       <Handle direction="vertical" />
       <Panel defaultSize={40} minSize={15}>
-        <ResultsPanel problem={problem} outcome={outcome} tab={resultTab} onTab={setResultTab} />
+        <ResultsPanel problem={problem} outcome={outcome} tab={resultTab} onTab={setResultTab} coached={!locked} />
       </Panel>
     </PanelGroup>
   )

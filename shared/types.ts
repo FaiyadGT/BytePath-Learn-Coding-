@@ -304,6 +304,8 @@ export interface LearningSummary {
     levelTitle: string
     moduleCompleted: number
     moduleTotal: number
+    objectives: string[]
+    progress: LessonProgress
   } | null
 }
 
@@ -350,6 +352,7 @@ export type LessonSection =
       steps: { line: number; note: string; output?: string; vars?: Record<string, string> }[]
     }
   | { kind: 'expression'; title?: string; caption: string; steps: { expression: string; note: string }[] }
+  | { kind: 'playground'; title?: string; body: string; code: string; input?: string; output: string; tries: string[] }
   | { kind: 'check'; check: CheckView; result: CheckResult | null }
 
 export interface ExerciseView {
@@ -400,6 +403,17 @@ export interface ExerciseSubmitResult {
   solution: string | null
   earned: Achievement[]
 }
+
+/** What a freely edited program did. Nothing is compared or stored. */
+export interface PlaygroundResult {
+  status: 'ok' | 'error' | 'syntax' | 'timeout'
+  output: string
+  errorMessage: string | null
+}
+
+/** Visitors have no saved progress, so the browser keeps it until they sign up. */
+export type GuestCheckResult = Pick<CheckAnswerResult, 'result'>
+export type GuestSubmitResult = Pick<ExerciseSubmitResult, 'result' | 'solution'>
 
 export interface ActivityItem {
   type: 'account_created' | 'problem_solved' | 'achievement' | 'lesson_completed'

@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import type { CaseResult, RunResult, Verdict } from '../../shared/types.ts'
+import type { CaseResult, PlaygroundResult, RunResult, Verdict } from '../../shared/types.ts'
 import type { Executor } from './types.ts'
 
 /**
@@ -121,4 +121,11 @@ export async function runScript(executor: Executor, code: string, cases: ScriptC
     memoryKb: execution.memoryKb,
     errorMessage,
   }
+}
+
+/** Runs a program just to see what it prints. */
+export async function runPlayground(executor: Executor, code: string, stdin: string): Promise<PlaygroundResult> {
+  const { verdict, cases, errorMessage } = await runScript(executor, code, [{ stdin, stdout: '' }])
+  const status = verdict === 'Compilation Error' ? 'syntax' : verdict === 'Runtime Error' ? 'error' : verdict === 'Time Limit Exceeded' ? 'timeout' : 'ok'
+  return { status, output: cases[0]?.actual ?? '', errorMessage }
 }

@@ -83,10 +83,15 @@ def _bp_main(ListNode=ListNode, TreeNode=TreeNode):
         return v
     def other(o):
         return list(o) if hasattr(o, "__iter__") else repr(o)
+    # Lessons teach plain functions before classes, so either form is accepted.
+    space = globals()
+    if "Solution" in space: solve = lambda *args: Solution().${sig.fn}(*args)
+    elif "${sig.fn}" in space: solve = space["${sig.fn}"]
+    else: raise NameError("name '${sig.fn}' is not defined")
     for _ in range(int(next(tok))):
         args = [${reads}]
         start = time.perf_counter_ns()
-        result = Solution().${sig.fn}(*args)
+        result = solve(*args)
         took = (time.perf_counter_ns() - start) // 1000
         text = json.dumps(out(result), separators=(",", ":"), default=other)
         sys.stdout.write("\\n${marker} %d %s\\n" % (took, text)); sys.stdout.flush()

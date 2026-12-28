@@ -2,6 +2,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { createContext, type ReactNode, useContext, useEffect, useMemo } from 'react'
 import type { User } from '../../shared/types'
 import { api, setSessionExpiredHandler } from '../api/client'
+import { importGuestLesson } from '../api/learn'
+import { useToast } from '../components/ui/Toast'
 
 interface AuthContext {
   user: User | null
@@ -18,6 +20,7 @@ const Context = createContext<AuthContext | null>(null)
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const client = useQueryClient()
+  const toast = useToast()
   const me = useQuery({
     queryKey: ['me'],
     queryFn: () => api<{ user: User | null }>('/auth/me').then((r) => r.user),
@@ -33,15 +36,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       client.removeQueries({ predicate: (q) => q.queryKey[0] !== 'me' })
       client.setQueryData(['me'], user)
     }
-    const enter = (path: string) => async (body: unknown) =>
-      become((await api<{ user: User }>(path, { method: 'POST', body })).user)
+    const enter = async (path: string, body: unknown) => (await api<{ user: User }>(path, { method: 'POST', body })).user
     return {
       user: data ?? null,
       loading: isPending,
       error,
       retry: () => void refetch(),
-      signUp: enter('/auth/signup'),
-      logIn: enter('/auth/login'),
+      signUp: async (input) => {
+        const user = await enter('/auth/signup', input)
+        // Before anything loads, so the first page already shows what they did as a visitor.
+        const moved = await importGuestLesson(user.id)
+        become(user)
+        if (moved === 'saved') toast('Account created. Your first lesson is saved.')
+        else if (moved) toast('Account created, but part of your first lesson couldn’t be saved. Your code is still in the exercise.', 'error')
+      },
+      logIn: async (input) => become(await enter('/auth/login', input)),
       logOut: async () => {
         await api('/auth/logout', { method: 'POST' })
         // A full load drops everything in memory, and starts the next login at the
@@ -50,7 +59,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       },
       setUser: (user) => client.setQueryData(['me'], user),
     }
-  }, [client, data, isPending, error, refetch])
+  }, [client, toast, data, isPending, error, refetch])
 
   return <Context.Provider value={value}>{children}</Context.Provider>
 }

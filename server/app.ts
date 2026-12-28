@@ -77,7 +77,7 @@ export function createApp({ db, executor, sendMail }: Dependencies): Express {
   })
   app.use('/api/auth', authRoutes(auth))
   app.use('/api/users', profileRoutes(auth, profiles))
-  app.use('/api/try', tryRoutes({ submissions }))
+  app.use('/api/try', tryRoutes({ submissions, lessons }))
   app.use('/api', apiRoutes({ auth, problems, submissions, stats, learning, collections, achievements, interviews, lessons, drafts }), apiNotFound)
 
   // In production one process serves both; in development Vite serves the client.

@@ -5,18 +5,21 @@ import type {
   CurriculumData,
   ExerciseSubmitResult,
   ExerciseView,
+  GuestCheckResult,
+  GuestSubmitResult,
   LearningSummary,
   LessonDetail,
   LessonProgress,
   LessonSection,
   LessonStatus,
+  PlaygroundResult,
   RunResult,
 } from '../../shared/types.ts'
 import { CURRICULUM, LESSONS, type PlacedLesson } from '../content/curriculum/index.ts'
 import type { CheckDefinition, LessonDefinition } from '../content/curriculum/types.ts'
 import type { Db, Queryable } from '../db/client.ts'
 import { displayInput, displayValue, judge } from '../execution/judge.ts'
-import { runScript } from '../execution/script.ts'
+import { runPlayground, runScript } from '../execution/script.ts'
 import type { Signature } from '../execution/starter.ts'
 import type { Executor } from '../execution/types.ts'
 import type { UserLock } from '../execution/user-lock.ts'
@@ -30,6 +33,9 @@ const BY_SLUG = new Map(LESSONS.map((placed) => [placed.lesson.slug, placed]))
 
 /** Reported study time is capped per report, and never more than the time that really passed. */
 const MAX_REPORT_SECONDS = 60
+
+/** What a visitor without an account has done, as far as the server knows. */
+const newcomer = (): UserState => ({ completed: new Map(), solved: new Set(), answers: new Map(), studySeconds: 0 })
 
 interface UserState {
   completed: Map<string, Date>
@@ -109,6 +115,8 @@ export function createLessonService(db: Db, executor: Executor, achievements: Ac
             levelTitle: next.level.title,
             moduleCompleted: inModule.filter((p) => s.completed.has(p.lesson.slug)).length,
             moduleTotal: inModule.length,
+            objectives: next.lesson.objectives,
+            progress: progressOf(next.lesson, s),
           }
         : null,
     }
@@ -124,6 +132,49 @@ export function createLessonService(db: Db, executor: Executor, achievements: Ac
             output: displayValue(e.solve(...structuredClone(args))),
           }))
     return { kind: e.kind, instructions: e.instructions, starter: e.starter, hints: e.hints, examples, solution: solved ? e.solution : null }
+  }
+
+  function grade(lesson: LessonDefinition, questionId: string, answer: number): CheckResult {
+    const check = checksOf(lesson).find((c) => c.id === questionId)
+    if (!check) throw notFound('Question')
+    if (!Number.isInteger(answer) || answer < 0 || answer >= check.options.length) throw new ApiError(400, 'invalid_answer', 'Choose one of the options.')
+    return { chosen: answer, correct: answer === check.answer, answer: check.answer, explanation: check.explanation }
+  }
+
+  function detailFor(placed: PlacedLesson, s: UserState): LessonDetail {
+    const { lesson, level, module, index } = placed
+    const { slug } = lesson
+    const neighbour = (p: PlacedLesson | undefined) => (p ? { slug: p.lesson.slug, title: p.lesson.title, status: statusOf(p, s) } : null)
+    const inModule = module.lessons.map((l) => l.slug)
+    const previous = LESSONS[index - 1]
+    const locked = statusOf(placed, s) === 'locked' && previous ? { slug: previous.lesson.slug, title: previous.lesson.title } : null
+
+    const sections: LessonSection[] = locked
+      ? []
+      : lesson.sections.map((section) => {
+          if (section.kind !== 'check') return section
+          const { answer, explanation, ...check } = section.check
+          const given = s.answers.get(answerKey(slug, check.id))
+          const result: CheckResult | null = given ? { chosen: given.last, correct: given.last === answer, answer, explanation } : null
+          return { kind: 'check', check, result }
+        })
+    return {
+      slug,
+      title: lesson.title,
+      minutes: lesson.minutes,
+      levelNumber: level.number,
+      levelTitle: level.title,
+      moduleTitle: module.title,
+      position: { index: inModule.indexOf(slug) + 1, total: inModule.length },
+      locked,
+      objectives: lesson.objectives,
+      sections,
+      exercise: locked ? null : exerciseView(lesson, s.solved.has(slug)),
+      takeaways: lesson.takeaways,
+      progress: progressOf(lesson, s),
+      prev: neighbour(LESSONS[index - 1]),
+      next: neighbour(LESSONS[index + 1]),
+    }
   }
 
   function placedOrThrow(slug: string): PlacedLesson {
@@ -203,61 +254,48 @@ export function createLessonService(db: Db, executor: Executor, achievements: Ac
 
     async detail(userId: string, slug: string): Promise<LessonDetail> {
       const placed = placedOrThrow(slug)
-      const { lesson, level, module, index } = placed
       let s = await state(userId)
-      const status = statusOf(placed, s)
-      if (status !== 'locked') {
+      if (statusOf(placed, s) !== 'locked') {
         await db.query('insert into lesson_progress (user_id, lesson_id) values ($1, $2) on conflict do nothing', [userId, await lessonId(db, slug)])
         s = await state(userId)
       }
-      const neighbour = (p: PlacedLesson | undefined) => (p ? { slug: p.lesson.slug, title: p.lesson.title, status: statusOf(p, s) } : null)
-      const inModule = module.lessons.map((l) => l.slug)
-      const previous = LESSONS[index - 1]
-      const locked = status === 'locked' && previous ? { slug: previous.lesson.slug, title: previous.lesson.title } : null
-
-      const sections: LessonSection[] = locked
-        ? []
-        : lesson.sections.map((section) => {
-            if (section.kind !== 'check') return section
-            const { answer, explanation, ...check } = section.check
-            const given = s.answers.get(answerKey(slug, check.id))
-            const result: CheckResult | null = given ? { chosen: given.last, correct: given.last === answer, answer, explanation } : null
-            return { kind: 'check', check, result }
-          })
-      return {
-        slug,
-        title: lesson.title,
-        minutes: lesson.minutes,
-        levelNumber: level.number,
-        levelTitle: level.title,
-        moduleTitle: module.title,
-        position: { index: inModule.indexOf(slug) + 1, total: inModule.length },
-        locked,
-        objectives: lesson.objectives,
-        sections,
-        exercise: locked ? null : exerciseView(lesson, s.solved.has(slug)),
-        takeaways: lesson.takeaways,
-        progress: progressOf(lesson, s),
-        prev: neighbour(LESSONS[index - 1]),
-        next: neighbour(LESSONS[index + 1]),
-      }
+      return detailFor(placed, s)
     },
 
     async answer(userId: string, slug: string, questionId: string, answer: number, timeZone: string): Promise<CheckAnswerResult> {
       const { placed, id } = await unlocked(userId, slug)
-      const check = checksOf(placed.lesson).find((c) => c.id === questionId)
-      if (!check) throw notFound('Question')
-      if (!Number.isInteger(answer) || answer < 0 || answer >= check.options.length) throw new ApiError(400, 'invalid_answer', 'Choose one of the options.')
-      const correct = answer === check.answer
+      const result = grade(placed.lesson, questionId, answer)
       const completedAt = await db.transaction(async (tx) => {
-        await tx.query('insert into check_attempts (user_id, lesson_id, question_id, answer, correct) values ($1, $2, $3, $4, $5)', [userId, id, questionId, answer, correct])
-        return correct ? completeIfDone(tx, userId, id, placed.lesson) : null
+        await tx.query('insert into check_attempts (user_id, lesson_id, question_id, answer, correct) values ($1, $2, $3, $4, $5)', [userId, id, questionId, answer, result.correct])
+        return result.correct ? completeIfDone(tx, userId, id, placed.lesson) : null
       })
       return {
-        result: { chosen: answer, correct, answer: check.answer, explanation: check.explanation },
+        result,
         progress: progressOf(placed.lesson, await state(userId)),
         earned: await earnedAt(userId, timeZone, completedAt),
       }
+    },
+
+    /** A lesson's example, as the learner has changed it. Nothing is stored. */
+    async playground(userId: string, slug: string, code: string, input: string): Promise<PlaygroundResult> {
+      await unlocked(userId, slug)
+      return lock(userId, () => runPlayground(executor, code, input))
+    },
+
+    /**
+     * The first lesson, open to anyone. Nothing is stored: the browser remembers what a
+     * visitor has done, and sends it through the normal checks if they create an account.
+     */
+    guest: {
+      lesson: (): LessonDetail => detailFor(LESSONS[0]!, newcomer()),
+      answer: (questionId: string, answer: number): GuestCheckResult => ({ result: grade(LESSONS[0]!.lesson, questionId, answer) }),
+      playground: (visitor: string, code: string, input: string): Promise<PlaygroundResult> => lock(visitor, () => runPlayground(executor, code, input)),
+      run: (visitor: string, code: string): Promise<RunResult> => lock(visitor, () => execute(LESSONS[0]!.lesson, code, false)),
+      async submit(visitor: string, code: string): Promise<GuestSubmitResult> {
+        const { lesson } = LESSONS[0]!
+        const result = await lock(visitor, () => execute(lesson, code, true))
+        return { result, solution: result.verdict === 'Accepted' ? lesson.exercise.solution : null }
+      },
     },
 
     /** Sample cases only; nothing is stored. */

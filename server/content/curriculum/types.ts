@@ -26,6 +26,8 @@ export type SectionDefinition =
     }
   /** Rewrites an expression one operation at a time. */
   | { kind: 'expression'; title?: string; caption: string; steps: { expression: string; note: string }[] }
+  /** A short program the learner can change and run. `output` is what it prints before any change. */
+  | { kind: 'playground'; title?: string; body: string; code: string; input?: string; output: string; tries: string[] }
   | { kind: 'check'; check: CheckDefinition }
 
 interface ExerciseBase {

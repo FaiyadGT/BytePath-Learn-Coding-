@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { CURRICULUM, LESSONS } from '../server/content/curriculum/index.ts'
-import { normalizeOutput, runScript } from '../server/execution/script.ts'
+import { judge } from '../server/execution/judge.ts'
+import { normalizeOutput, runPlayground, runScript } from '../server/execution/script.ts'
 import { localExecutor, python } from './local-python.ts'
 
 describe('curriculum', () => {
@@ -40,7 +41,14 @@ describe('curriculum', () => {
 describe.skipIf(!python)('exercises', () => {
   it.each(LESSONS.map((p) => [p.lesson.slug, p.lesson] as const))('%s: the model answer passes and the starter does not', async (_slug, lesson) => {
     const e = lesson.exercise
-    if (e.kind !== 'output') return
+    if (e.kind === 'function') {
+      const cases = [...e.examples, ...e.hidden].map((input) => ({ input, expected: e.solve(...structuredClone(input)) }))
+      const signature = { fn: e.fn, params: e.params.map(([name, type]) => ({ name, type })), returns: e.returns }
+      const verdict = async (code: string) => (await judge(localExecutor, { signature, comparator: 'exact', timeLimitSec: 5 }, cases, 'python', code)).verdict
+      expect(await verdict(e.solution)).toBe('Accepted')
+      expect(await verdict(e.starter)).not.toBe('Accepted')
+      return
+    }
     expect((await runScript(localExecutor, e.solution, e.cases)).verdict).toBe('Accepted')
     expect((await runScript(localExecutor, e.starter, e.cases)).verdict).not.toBe('Accepted')
   })
@@ -53,10 +61,19 @@ describe.skipIf(!python)('exercises', () => {
         expect((await runScript(localExecutor, s.code, [{ stdin: '', stdout: printed }])).verdict, lesson.slug).toBe('Accepted')
       }
       for (const s of lesson.sections) {
-        if (s.kind !== 'code' || s.output.includes('Error')) continue
+        if ((s.kind !== 'code' && s.kind !== 'playground') || s.output.includes('Error')) continue
         expect((await runScript(localExecutor, s.code, [{ stdin: s.input ?? '', stdout: s.output }])).verdict, lesson.slug).toBe('Accepted')
       }
     }
+  })
+})
+
+describe.skipIf(!python)('playground', () => {
+  it('returns what the program printed, or why it stopped', async () => {
+    expect(await runPlayground(localExecutor, 'print("Hi", input())', 'Ada\n')).toEqual({ status: 'ok', output: 'Hi Ada', errorMessage: null })
+    expect(await runPlayground(localExecutor, 'x = 1', '')).toEqual({ status: 'ok', output: '', errorMessage: null })
+    expect(await runPlayground(localExecutor, 'print("Hi)', '')).toMatchObject({ status: 'syntax', output: '' })
+    expect(await runPlayground(localExecutor, 'print("first")\nprint(nope)', '')).toMatchObject({ status: 'error', output: 'first' })
   })
 })
 

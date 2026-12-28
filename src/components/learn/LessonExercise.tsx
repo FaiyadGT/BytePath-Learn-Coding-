@@ -4,13 +4,16 @@ import { useState } from 'react'
 import type { Achievement, ExerciseView, RunResult } from '../../../shared/types'
 import { errorMessage } from '../../api/client'
 import { useRunExercise, useSubmitExercise } from '../../api/learn'
-import { useUser } from '../../hooks/useAuth'
+import { useAuth } from '../../hooks/useAuth'
 import { storage } from '../../hooks/useBrowser'
+import { lessonDraftKey } from '../../lib/guest-lesson'
+import { errorLine, recover } from '../../lib/recovery'
 import { CaseView } from '../workspace/CaseView'
 import { CodeEditor } from '../workspace/CodeEditor'
 import { VerdictLabel } from '../ui/Badges'
 import { Button } from '../ui/Button'
 import { InlineText, RichText } from '../ui/RichText'
+import { RecoveryCard } from './RecoveryCard'
 
 /** Plain words for verdicts, since this is often someone’s first program. */
 const EXPLAIN: Record<string, string> = {
@@ -22,8 +25,8 @@ const EXPLAIN: Record<string, string> = {
 
 /** Monaco is large, so the page loads this part on demand. */
 export default function LessonExercise({ slug, exercise, onEarned }: { slug: string; exercise: ExerciseView; onEarned: (a: Achievement[]) => void }) {
-  const user = useUser()
-  const key = `bytepath:lesson:${user.id}:${slug}`
+  const key = lessonDraftKey(useAuth().user?.id ?? null, slug)
+  const [marked, setMarked] = useState<number | null>(null)
   const [code, setCode] = useState(() => storage.get(key) ?? exercise.starter)
   const [hints, setHints] = useState(0)
   const [outcome, setOutcome] = useState<{ kind: 'run' | 'submit'; result: RunResult } | { kind: 'error'; message: string } | null>(null)
@@ -33,6 +36,7 @@ export default function LessonExercise({ slug, exercise, onEarned }: { slug: str
 
   const update = (next: string) => {
     setCode(next)
+    setMarked(null)
     if (next === exercise.starter) storage.remove(key)
     else storage.set(key, next)
   }
@@ -40,12 +44,17 @@ export default function LessonExercise({ slug, exercise, onEarned }: { slug: str
   async function go(kind: 'run' | 'submit') {
     if (busy) return
     setOutcome(null)
+    setMarked(null)
     try {
-      if (kind === 'run') setOutcome({ kind, result: await run.mutateAsync(code) })
-      else {
+      if (kind === 'run') {
+        const result = await run.mutateAsync(code)
+        setOutcome({ kind, result })
+        setMarked(errorLine(result.errorMessage))
+      } else {
         const data = await submit.mutateAsync(code)
         setOutcome({ kind, result: data.result })
-        onEarned(data.earned)
+        setMarked(errorLine(data.result.errorMessage))
+        if ('earned' in data) onEarned(data.earned)
       }
     } catch (e) {
       setOutcome({ kind: 'error', message: errorMessage(e) })
@@ -54,6 +63,8 @@ export default function LessonExercise({ slug, exercise, onEarned }: { slug: str
 
   const result = outcome && outcome.kind !== 'error' ? outcome.result : null
   const wasRun = outcome?.kind === 'run'
+  const answer = exercise.kind === 'function' ? 'return' : 'print'
+  const recovery = result && recover({ ...result, failed: result.cases.find((c) => c.status === 'failed') ?? null, answer }, 'python')
   const shownCases = result ? result.cases.filter((c, i) => c.status !== 'not_run' || i === 0) : []
 
   return (
@@ -82,7 +93,7 @@ export default function LessonExercise({ slug, exercise, onEarned }: { slug: str
           </button>
         </div>
         <div className="h-64 bg-panel">
-          <CodeEditor language="python" value={code} onChange={update} fontSize={14} path={`lesson/${slug}`} />
+          <CodeEditor language="python" value={code} onChange={update} fontSize={14} path={`lesson/${slug}`} errorLine={marked} />
         </div>
       </div>
 
@@ -134,6 +145,7 @@ export default function LessonExercise({ slug, exercise, onEarned }: { slug: str
               )}
             </div>
             {result.errorMessage && <pre className="overflow-x-auto whitespace-pre-wrap rounded-md border border-hard-mark/50 bg-canvas px-3 py-2 font-mono text-sm text-fail">{result.errorMessage}</pre>}
+            {recovery && <RecoveryCard recovery={recovery} currentLesson={slug} />}
             {result.verdict !== 'Accepted' &&
               shownCases
                 .filter((c) => c.status !== 'passed')

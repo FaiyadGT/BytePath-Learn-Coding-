@@ -4,7 +4,7 @@ import { DIFFICULTIES, LANGUAGES } from '../../shared/types.ts'
 import { INTERVIEW_FORMATS } from '../content/interviews.ts'
 import { validTimeZone } from '../lib/dates.ts'
 import { notFound } from '../lib/errors.ts'
-import { executionLimit, guestExecutionLimit } from '../middleware/rate-limit.ts'
+import { executionLimit, guestExecutionLimit, publicLimit } from '../middleware/rate-limit.ts'
 import { currentUser, requireUser } from '../middleware/session.ts'
 import type { AchievementService } from '../services/achievements.ts'
 import type { AuthService } from '../services/auth.ts'
@@ -48,6 +48,8 @@ const codeBody = z.object({
 })
 
 const lessonCode = codeBody.pick({ code: true })
+const checkBody = z.object({ answer: z.number().int().min(0).max(20) })
+const playgroundBody = lessonCode.extend({ input: z.string().max(2000, 'Use at most 2,000 characters of input.').default('') })
 
 const listBody = z.object({
   name: z.string().trim().min(1, 'Enter a name.').max(60, 'Use at most 60 characters.'),
@@ -75,13 +77,33 @@ export interface Services {
   drafts: DraftService
 }
 
-/** A single sample problem is available to visitors without creating an account. */
-export function tryRoutes({ submissions }: Pick<Services, 'submissions'>): Router {
+/** One sample problem and the first lesson are open to visitors without an account. */
+export function tryRoutes({ submissions, lessons }: Pick<Services, 'submissions' | 'lessons'>): Router {
   const router = Router()
+  const visitorOf = (req: Request) => `guest:${req.ip ?? 'unknown'}`
   router.post('/run', guestExecutionLimit(), async (req, res) => {
     const { language, code } = codeBody.parse(req.body)
-    const visitor = `guest:${req.ip ?? 'unknown'}`
-    res.json(await submissions.run(visitor, 'two-sum', language, code))
+    res.json(await submissions.run(visitorOf(req), 'two-sum', language, code))
+  })
+
+  const reading = publicLimit()
+  // A first lesson means many small runs, so it gets more room than the sample problem.
+  const lessonRuns = guestExecutionLimit(12)
+  router.get('/lesson', reading, (_req, res) => {
+    res.json(lessons.guest.lesson())
+  })
+  router.post('/lesson/checks/:id', reading, (req, res) => {
+    res.json(lessons.guest.answer(String(req.params.id), checkBody.parse(req.body).answer))
+  })
+  router.post('/lesson/playground', lessonRuns, async (req, res) => {
+    const { code, input } = playgroundBody.parse(req.body)
+    res.json(await lessons.guest.playground(visitorOf(req), code, input))
+  })
+  router.post('/lesson/exercise/run', lessonRuns, async (req, res) => {
+    res.json(await lessons.guest.run(visitorOf(req), lessonCode.parse(req.body).code))
+  })
+  router.post('/lesson/exercise/submit', lessonRuns, async (req, res) => {
+    res.json(await lessons.guest.submit(visitorOf(req), lessonCode.parse(req.body).code))
   })
   return router
 }
@@ -109,8 +131,12 @@ export function apiRoutes({ auth, problems, submissions, stats, learning, collec
     res.json(await lessons.detail(currentUser(res).id, req.params.slug))
   })
   router.post('/lessons/:slug/checks/:id', async (req, res) => {
-    const { answer } = z.object({ answer: z.number().int().min(0).max(20) }).parse(req.body)
+    const { answer } = checkBody.parse(req.body)
     res.json(await lessons.answer(currentUser(res).id, req.params.slug, req.params.id, answer, timeZone(req)))
+  })
+  router.post('/lessons/:slug/playground', executions, async (req, res) => {
+    const { code, input } = playgroundBody.parse(req.body)
+    res.json(await lessons.playground(currentUser(res).id, String(req.params.slug), code, input))
   })
   router.post('/lessons/:slug/exercise/run', executions, async (req, res) => {
     const { code } = lessonCode.parse(req.body)

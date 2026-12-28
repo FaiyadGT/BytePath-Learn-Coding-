@@ -1,5 +1,5 @@
 import { type FormEventHandler, type ReactNode, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { api } from '../api/client'
 import { Logo } from '../components/layout/Logo'
 import { Button, ButtonLink } from '../components/ui/Button'
@@ -8,6 +8,7 @@ import { useToast } from '../components/ui/Toast'
 import { useAuth } from '../hooks/useAuth'
 import { useTitle } from '../hooks/useBrowser'
 import { useForm } from '../hooks/useForm'
+import { guestLesson } from '../lib/guest-lesson'
 
 function AuthShell({ title, intro, footer, children }: { title: string; intro?: ReactNode; footer?: ReactNode; children: ReactNode }) {
   useTitle(title)
@@ -47,14 +48,18 @@ const LINK = 'font-medium text-ink underline decoration-line-strong underline-of
 // After these succeed, GuestOnly sees the new user and moves on to the right page.
 export function SignupPage() {
   const { signUp } = useAuth()
+  // Where to go afterwards survives a detour through the login page.
+  const { state } = useLocation()
+  const [hasProgress] = useState(() => guestLesson.read() !== null)
   const form = useForm({ username: '', email: '', password: '' }, signUp)
   return (
     <AuthShell
       title="Create your account"
+      intro={hasProgress ? 'What you’ve done in the first lesson will be saved to this account.' : undefined}
       footer={
         <>
           Already have an account?{' '}
-          <Link to="/login" className={LINK}>
+          <Link to="/login" state={state} className={LINK}>
             Log in
           </Link>
         </>
@@ -71,6 +76,7 @@ export function SignupPage() {
 
 export function LoginPage() {
   const { logIn } = useAuth()
+  const { state } = useLocation()
   const form = useForm({ email: '', password: '' }, logIn)
   return (
     <AuthShell
@@ -78,7 +84,7 @@ export function LoginPage() {
       footer={
         <>
           New here?{' '}
-          <Link to="/signup" className={LINK}>
+          <Link to="/signup" state={state} className={LINK}>
             Create an account
           </Link>
         </>
