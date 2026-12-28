@@ -1,20 +1,11 @@
+import clsx from 'clsx'
 import { ArrowRight } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { LiveDemo } from '../components/demo/LiveDemo'
+import { Reveal } from '../components/demo/Reveal'
 import { Logo } from '../components/layout/Logo'
 import { ButtonLink } from '../components/ui/Button'
 import { useTitle } from '../hooks/useBrowser'
 import { guestLesson } from '../lib/guest-lesson'
-
-const S = ({ children }: { children: ReactNode }) => <span className="text-[#bcdc78]">{children}</span>
-const N = ({ children }: { children: ReactNode }) => <span className="text-[#edb977]">{children}</span>
-
-/** The program the first lesson opens with. */
-const CODE: ReactNode[] = [
-  <>print(<S>"Hello!"</S>)</>,
-  <>print(<S>"Coffee and cake cost"</S>)</>,
-  <>print(<N>3</N> + <N>4</N>)</>,
-]
-const OUTPUT = ['Hello!', 'Coffee and cake cost', '7']
 
 const STEPS = [
   ['Run a program', 'Your first lesson opens with a working program. Run it, change it, and see what happens.'],
@@ -65,33 +56,31 @@ export default function LandingPage() {
             </p>
           </div>
 
-          <figure aria-label="A three-line Python program and what it prints" className="overflow-hidden rounded-lg border border-line-strong bg-panel">
-            <p className="flex h-11 items-center border-b border-line px-4 text-sm text-ink-3">A program is a list of instructions</p>
-            <pre className="overflow-x-auto py-4 font-mono text-[13px] leading-7 sm:text-base sm:leading-8">
-              {CODE.map((line, i) => (
-                <div key={i} className="pr-4">
-                  <span className="mr-4 inline-block w-10 select-none text-right text-[#565962]">{i + 1}</span>
-                  {line}
-                </div>
-              ))}
-            </pre>
-            <div className="border-t border-line p-4">
-              <p className="mb-2 text-sm text-ink-3">When you press Run, each line does its job in order</p>
-              <pre className="font-mono text-[13px] leading-7 sm:text-base">{OUTPUT.join('\n')}</pre>
-            </div>
-          </figure>
+          <div className="min-w-0">
+            <LiveDemo />
+            <p className="mt-3 text-sm text-ink-3">Go on, change something. The program answers straight away.</p>
+          </div>
         </section>
 
         <section className="border-t border-line py-16">
           <h2 className="font-display text-2xl font-semibold tracking-tight">From your first line to interview problems</h2>
           <ol className="mt-8 grid gap-x-8 gap-y-8 sm:grid-cols-2 lg:grid-cols-4">
             {STEPS.map(([title, text], i) => (
-              <li key={title} className="border-t-2 border-line-strong pt-4">
-                <p className="font-semibold">
-                  <span className="mr-2 text-accent">{i + 1}</span>
-                  {title}
-                </p>
-                <p className="mt-2 text-ink-2">{text}</p>
+              <li key={title}>
+                <Reveal delay={i * 120}>
+                  {(seen) => (
+                    <>
+                      <div className="h-0.5 bg-line-strong" aria-hidden>
+                        <div style={{ transitionDelay: `${i * 250}ms` }} className={clsx('h-full origin-left bg-accent transition-transform duration-500 motion-reduce:transition-none', seen ? 'scale-x-100' : 'scale-x-0')} />
+                      </div>
+                      <p className="mt-4 font-semibold">
+                        <span className="mr-2 text-accent">{i + 1}</span>
+                        {title}
+                      </p>
+                      <p className="mt-2 text-ink-2">{text}</p>
+                    </>
+                  )}
+                </Reveal>
               </li>
             ))}
           </ol>
@@ -102,11 +91,26 @@ export default function LandingPage() {
           <dl className="grid gap-x-16 gap-y-10 sm:grid-cols-2">
             {FEATURES.map(([title, text]) => (
               <div key={title}>
-                <dt className="text-lg font-semibold">{title}</dt>
-                <dd className="mt-2 max-w-md text-ink-2">{text}</dd>
+                <dt className="text-lg font-semibold">
+                  <Reveal>{title}</Reveal>
+                </dt>
+                <dd className="mt-2 max-w-md text-ink-2">
+                  <Reveal delay={80}>{text}</Reveal>
+                </dd>
               </div>
             ))}
           </dl>
+        </section>
+        <section className="border-t border-line py-16">
+          <Reveal className="flex flex-col items-start justify-between gap-6 sm:flex-row sm:items-center">
+            <div>
+              <h2 className="font-display text-2xl font-semibold tracking-tight">Your first program is one click away</h2>
+              <p className="mt-2 text-ink-2">Create an account later, if you want to keep your progress.</p>
+            </div>
+            <ButtonLink to="/start" variant="primary" size="lg">
+              {returning ? 'Continue your first lesson' : 'Start the first lesson'} <ArrowRight size={16} aria-hidden />
+            </ButtonLink>
+          </Reveal>
         </section>
       </main>
 

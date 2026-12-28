@@ -1,6 +1,8 @@
+import clsx from 'clsx'
 import { type FormEventHandler, type ReactNode, useState } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { api } from '../api/client'
+import { ProgramPlayer } from '../components/demo/ProgramPlayer'
 import { Logo } from '../components/layout/Logo'
 import { Button, ButtonLink } from '../components/ui/Button'
 import { TextField } from '../components/ui/Field'
@@ -8,20 +10,37 @@ import { useToast } from '../components/ui/Toast'
 import { useAuth } from '../hooks/useAuth'
 import { useTitle } from '../hooks/useBrowser'
 import { useForm } from '../hooks/useForm'
+import { type DemoProgram, greetProgram, welcomeProgram } from '../lib/demo-programs'
 import { guestLesson } from '../lib/guest-lesson'
 
-function AuthShell({ title, intro, footer, children }: { title: string; intro?: ReactNode; footer?: ReactNode; children: ReactNode }) {
+/** Beside the form on wide screens. Decoration, so it is hidden from screen readers. */
+function SideProgram({ program, caption }: { program: DemoProgram; caption: string }) {
+  return (
+    <div aria-hidden className="hidden w-full max-w-lg lg:block">
+      <div className="overflow-hidden rounded-lg border border-line-strong bg-panel">
+        <p className="flex h-10 items-center border-b border-line px-4 text-sm text-ink-3">welcome.py</p>
+        <ProgramPlayer program={program} minLines={program.code.length} minOutput={2} />
+      </div>
+      <p className="mt-3 text-sm text-ink-3">{caption}</p>
+    </div>
+  )
+}
+
+function AuthShell({ title, intro, footer, aside, children }: { title: string; intro?: ReactNode; footer?: ReactNode; aside?: ReactNode; children: ReactNode }) {
   useTitle(title)
   return (
     <div className="flex min-h-screen flex-col px-4">
       <header className="mx-auto flex h-16 w-full max-w-6xl items-center">
         <Logo />
       </header>
-      <main className="mx-auto w-full max-w-sm flex-1 pb-16 pt-[8vh]">
-        <h1 className="font-display text-2xl font-semibold tracking-tight">{title}</h1>
-        {intro && <p className="mt-2 text-ink-3">{intro}</p>}
-        <div className="mt-8">{children}</div>
-        {footer && <p className="mt-6 text-sm text-ink-3">{footer}</p>}
+      <main className={clsx('mx-auto w-full flex-1 pb-16 pt-[8vh]', aside ? 'grid max-w-sm content-start items-center gap-20 lg:max-w-6xl lg:grid-cols-[24rem_minmax(0,1fr)]' : 'max-w-sm')}>
+        <div className="animate-rise">
+          <h1 className="font-display text-2xl font-semibold tracking-tight">{title}</h1>
+          {intro && <p className="mt-2 text-ink-3">{intro}</p>}
+          <div className="mt-8">{children}</div>
+          {footer && <p className="mt-6 text-sm text-ink-3">{footer}</p>}
+        </div>
+        {aside}
       </main>
     </div>
   )
@@ -55,6 +74,7 @@ export function SignupPage() {
   return (
     <AuthShell
       title="Create your account"
+      aside={<SideProgram program={greetProgram(form.values.username || 'you', 'Ready when you are.')} caption={form.values.username ? 'That’s you, in your first line of Python.' : 'Type a username and watch the first line.'} />}
       intro={hasProgress ? 'What you’ve done in the first lesson will be saved to this account.' : undefined}
       footer={
         <>
@@ -77,10 +97,12 @@ export function SignupPage() {
 export function LoginPage() {
   const { logIn } = useAuth()
   const { state } = useLocation()
+  const [hour] = useState(() => new Date().getHours())
   const form = useForm({ email: '', password: '' }, logIn)
   return (
     <AuthShell
-      title="Log in"
+      title="Welcome back"
+      aside={<SideProgram program={welcomeProgram(hour)} caption="It checked the time on your computer to pick the greeting." />}
       footer={
         <>
           New here?{' '}
