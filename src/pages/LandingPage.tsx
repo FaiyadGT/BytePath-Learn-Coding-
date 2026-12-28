@@ -18,7 +18,7 @@ const OUTPUT = ['Hello!', 'Coffee and cake cost', '7']
 
 const STEPS = [
   ['Run a program', 'Your first lesson opens with a working program. Run it, change it, and see what happens.'],
-  ['Learn the building blocks', 'Short Python lessons cover variables, decisions, loops and functions, each with an exercise.'],
+  ['Learn the building blocks', 'Short Python lessons cover variables, decisions, loops, functions and lists, each with an exercise.'],
   ['Meet the problem editor', 'One lesson shows how what you know carries over to the way interview problems are written.'],
   ['Solve real problems', 'Follow a study plan from easy to hard, with hints, editorials and mock interviews.'],
 ]

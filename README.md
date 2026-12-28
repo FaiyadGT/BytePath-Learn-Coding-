@@ -78,7 +78,7 @@ npm run verify:problems
 
 ## Add a lesson
 
-The course outline (Levels 0–5 and their modules) is in `server/content/curriculum/index.ts`. A module with no lessons yet is shown as "In preparation", with its topics listed. Lessons are written in files such as `level0-introduction.ts`, `level0-foundations.ts` and `level0-extensions.ts`. Each lesson has:
+The course outline (Levels 0–5 and their modules) is in `server/content/curriculum/index.ts`. A module with no lessons yet is shown as "In preparation", with its topics listed. Lessons are written in files such as `level0-introduction.ts`, `level0-foundations.ts`, `level0-extensions.ts` and `level0-collections.ts`. Each lesson has:
 
 - objectives
 - sections: text, code samples with their output, step-through traces, expression steppers, playgrounds (short programs to change and run), and knowledge checks
@@ -94,7 +94,7 @@ Lessons open in course order. A lesson is complete once every knowledge check ha
 | Command | Covers |
 |---|---|
 | `npm test` | Judging, statistics, achievements, the problem library, and the HTTP API on in-memory PostgreSQL |
-| `npm run test:sandbox` | Real code in the configured sandbox: every verdict, and network isolation |
+| `npm run test:sandbox` | Real code in the configured sandbox: every verdict, every lesson exercise, and network isolation |
 | `npm run verify:problems` | Every problem in the configured sandbox |
 | `npm run typecheck` | Types |
 

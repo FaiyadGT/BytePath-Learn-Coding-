@@ -124,13 +124,13 @@ function explainPython(kind: string, detail: string): Advice {
       return {
         title: 'That position doesn’t exist in the list or text',
         steps: ['Positions start at 0, so the last one is the length minus 1.', 'Check what happens when the list or text is empty.'],
-        lesson: 'edge-case-testing',
+        lesson: 'lists-of-values',
       }
     case 'KeyError':
       return {
         title: 'That key isn’t in the dictionary',
-        steps: ['The error shows the key Python looked for.', 'Check that the key is there with `in` before reading it.'],
-        lesson: null,
+        steps: ['The error shows the key Python looked for.', 'Check that the key is there with `in`, or use `get` with a fallback value.'],
+        lesson: 'dictionaries',
       }
     case 'ZeroDivisionError':
       return {

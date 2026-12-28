@@ -24,7 +24,8 @@ describe.skipIf(!python)('recovery from Python errors', () => {
     ['age = "4"\nprint(age + 1)', 2, 'int()', 'variables-and-types'],
     ['print(int("four"))', 1, 'whole numbers', 'variables-and-types'],
     ['print(input())', 1, 'Count the lines', 'variables-input-output'],
-    ['a = [1]\nprint(a[1])', 2, 'start at 0', 'edge-case-testing'],
+    ['a = [1]\nprint(a[1])', 2, 'start at 0', 'lists-of-values'],
+    ['a = {}\nprint(a["x"])', 2, '`get`', 'dictionaries'],
     ['def f(a):\n    return a\nprint(f())', 3, 'parameter', 'functions-with-parameters'],
   ])('%j', async (code, line, hint, lesson) => {
     const result = (await script(code))!

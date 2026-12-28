@@ -80,7 +80,7 @@ export function PathCard({ learning, onShowAll }: { learning: LearningSummary; o
       </div>
       <Meter value={learning.completed} max={learning.total} label="Lessons completed" />
       <ol className="mt-5 list-decimal space-y-2 pl-5 text-ink-2 marker:text-ink-3">
-        <li>Learn the building blocks: variables, decisions, loops and functions.</li>
+        <li>Learn the building blocks: variables, decisions, loops, functions and lists.</li>
         <li>Finish with a short lesson that introduces the problem editor.</li>
         <li>Solve your first library problem.</li>
       </ol>

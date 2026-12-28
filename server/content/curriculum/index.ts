@@ -2,6 +2,7 @@ import { INTRODUCTION_LESSONS } from './level0-introduction.ts'
 import { FOUNDATIONS_LESSONS } from './level0-foundations.ts'
 import { FOUNDATION_EXTENSIONS } from './level0-extensions.ts'
 import { scriptsToFunctions } from './level0-bridge.ts'
+import { COLLECTION_LESSONS } from './level0-collections.ts'
 import type { LessonDefinition, LevelDefinition, ModuleDefinition } from './types.ts'
 
 const planned = (slug: string, title: string, summary: string, topics: string[]): ModuleDefinition => ({ slug, title, summary, topics, lessons: [] })
@@ -25,8 +26,9 @@ export const CURRICULUM: LevelDefinition[] = [
       },
       { slug: 'variables-and-data-types', title: 'Variables and Data Types', summary: 'The kinds of values programs work with, and how to convert between them.', topics: ['Integers', 'Floating-point numbers', 'Strings', 'Booleans', 'Type conversion', 'Constants', 'Basic operations'], lessons: [FOUNDATIONS_LESSONS[0]!, ...FOUNDATION_EXTENSIONS.variablesAndTypes] },
       { slug: 'conditional-statements', title: 'Conditional Statements', summary: 'Making decisions in code.', topics: ['if, else and elif', 'Comparison operators', 'Logical operators', 'Nested conditionals'], lessons: [FOUNDATIONS_LESSONS[1]!, ...FOUNDATION_EXTENSIONS.conditionals] },
-      { slug: 'loops', title: 'Loops', summary: 'Repeating work without repeating code.', topics: ['for loops', 'while loops', 'Nested loops', 'break and continue', 'Loop conditions'], lessons: [FOUNDATIONS_LESSONS[2]!, ...FOUNDATION_EXTENSIONS.loops] },
+      { slug: 'loops', title: 'Loops', summary: 'Repeating work without repeating code.', topics: ['for loops', 'while loops', 'Nested loops', 'Loop conditions'], lessons: [FOUNDATIONS_LESSONS[2]!, ...FOUNDATION_EXTENSIONS.loops] },
       { slug: 'functions', title: 'Functions', summary: 'Packaging code so it can be reused.', topics: ['Parameters and arguments', 'Return values', 'Scope', 'Function composition', 'A first look at recursion'], lessons: [FOUNDATIONS_LESSONS[3]!, ...FOUNDATION_EXTENSIONS.functions] },
+      { slug: 'lists-dictionaries-and-sets', title: 'Lists, Dictionaries and Sets', summary: 'Working with many values at once, the starting point of almost every problem.', topics: ['Lists', 'Looping through items', 'break and continue', 'Building results', 'Dictionaries', 'Counting', 'Sets'], lessons: COLLECTION_LESSONS },
       { slug: 'basic-problem-solving', title: 'Basic Problem Solving', summary: 'A method for working through problems you haven’t seen before.', topics: ['Breaking problems down', 'Understanding requirements', 'Pseudocode', 'Tracing code', 'Debugging', 'Testing', 'Moving to the problem editor'], lessons: [FOUNDATIONS_LESSONS[4]!, ...FOUNDATION_EXTENSIONS.problemSolving, scriptsToFunctions] },
     ],
   },
