@@ -380,12 +380,11 @@ describe('public profiles', () => {
 describe('mock interviews', () => {
   const active = async (c: Client) => (await c.get<{ interview: InterviewDetail | null }>('/interviews/active')).body.interview
   /** Swaps the random problems for the one the fake sandbox can answer. */
-  const useAnagram = (id: string) =>
-    db.query(
-      `with gone as (delete from interview_problems where interview_id = $1)
-       insert into interview_problems (interview_id, problem_id, position) select $2, id, 9 from problems where slug = 'valid-anagram'`,
-      [id, id],
-    )
+  const useAnagram = async (id: string) => {
+    // Two statements: in one, the insert would clash if the interview had already picked this problem.
+    await db.query('delete from interview_problems where interview_id = $1', [id])
+    await db.query(`insert into interview_problems (interview_id, problem_id, position) select $1, id, 9 from problems where slug = 'valid-anagram'`, [id])
+  }
   const start = async (c: Client, format = 'warm-up') => (await c.post<{ id: string }>('/interviews', { format })).body.id
 
   it('picks matching problems and allows one at a time', async () => {
