@@ -22,7 +22,7 @@ async function getApp(): Promise<Express> {
 async function initialize(): Promise<Express> {
   const db = config.DATABASE_URL ? connectPostgres(config.DATABASE_URL) : await connectEmbedded()
   if (!config.DATABASE_URL) {
-    console.warn('DATABASE_URL is not set; this Vercel instance is using an in-memory database.')
+    console.warn('DATABASE_URL is not set, so accounts are kept in memory and lost when this instance stops.')
   }
 
   await migrate(db)
@@ -30,7 +30,7 @@ async function initialize(): Promise<Express> {
   if (updated) console.log(`Synced ${updated} problems`)
   await syncCurriculum(db)
 
-  return createApp({ db, executor: createExecutor(), sendMail: createMailer() })
+  return createApp({ db, executor: createExecutor(), sendMail: createMailer(), permanent: !!config.DATABASE_URL })
 }
 
 function apiUrl(req: IncomingMessage): string | null {

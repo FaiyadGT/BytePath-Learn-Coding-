@@ -41,6 +41,12 @@ Set `DATABASE_URL`, `APP_URL` (use `https` so cookies are marked secure), `SMTP_
 
 Vercel serves the Vite client and routes `/api/*` to the existing server through a Node.js Function. Set `DATABASE_URL` in the Vercel project to a persistent PostgreSQL database before using accounts or saved progress. Without it, the function uses in-memory PostgreSQL, and its data is cleared when that function instance restarts.
 
+`/api/health` reports `"database": "permanent"` once a database is connected. `POSTGRES_URL` is used if `DATABASE_URL` is empty.
+
+### Admin page
+
+Set `ADMIN_SECRET` to at least 16 random characters and redeploy. Log in, open `/admin` and enter it once; that account is then an admin and has an Admin link in its menu. Admins see every account's name, email, join date and progress, but never passwords. To remove an admin, run `update users set is_admin = false where username = '...'`.
+
 Rate limits and the one-run-at-a-time rule are kept in memory, so they apply per server process.
 
 ## Project layout

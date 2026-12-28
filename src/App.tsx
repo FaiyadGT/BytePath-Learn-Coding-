@@ -25,6 +25,7 @@ import { TopicPage, TopicsPage } from './pages/TopicsPages'
 // Editor routes include Monaco, which is larger than the rest of the app combined.
 const ProblemPage = lazy(() => import('./pages/ProblemPage'))
 const SubmissionPage = lazy(() => import('./pages/SubmissionPage'))
+const AdminPage = lazy(() => import('./pages/AdminPage'))
 const LessonPage = lazy(() => import('./pages/LessonPage'))
 const StartPage = lazy(() => import('./pages/StartPage'))
 const TryPage = lazy(() => import('./pages/TryPage'))
@@ -94,6 +95,7 @@ export function App() {
           <Route path="interviews/:id" element={<InterviewPage />} />
           <Route path="submissions" element={<SubmissionsPage />} />
           <Route path="submissions/:id" element={<SubmissionPage />} />
+          <Route path="admin" element={<AdminPage />} />
           <Route path="settings" element={<SettingsPage />} />
         </Route>
       </Route>

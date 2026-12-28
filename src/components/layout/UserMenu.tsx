@@ -1,4 +1,4 @@
-import { Bookmark, CircleUser, History, ListPlus, LogOut, Settings, Timer } from 'lucide-react'
+import { Bookmark, CircleUser, History, ListPlus, LogOut, Settings, ShieldCheck, Timer } from 'lucide-react'
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { errorMessage } from '../../api/client'
@@ -85,6 +85,11 @@ export function UserMenu() {
           <Link role="menuitem" to="/settings" onClick={() => setOpen(false)} className={ITEM}>
             <Settings size={15} aria-hidden /> Settings
           </Link>
+          {user.isAdmin && (
+            <Link role="menuitem" to="/admin" onClick={() => setOpen(false)} className={ITEM}>
+              <ShieldCheck size={15} aria-hidden /> Admin
+            </Link>
+          )}
           <button role="menuitem" type="button" onClick={leave} className={ITEM}>
             <LogOut size={15} aria-hidden /> Log out
           </button>

@@ -1,6 +1,8 @@
 import clsx from 'clsx'
 import { type FormEventHandler, type ReactNode, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import type { Health } from '../../shared/types'
 import { api } from '../api/client'
 import { ProgramPlayer } from '../components/demo/ProgramPlayer'
 import { Logo } from '../components/layout/Logo'
@@ -46,6 +48,17 @@ function AuthShell({ title, intro, footer, aside, children }: { title: string; i
   )
 }
 
+/** Says so plainly when the site has nowhere permanent to keep accounts. */
+function TemporaryAccountsNotice() {
+  const { data } = useQuery({ queryKey: ['health'], queryFn: () => api<Health>('/health'), staleTime: Infinity })
+  if (data?.database !== 'temporary') return null
+  return (
+    <p role="status" className="mb-5 rounded-md border border-medium/50 bg-medium/10 px-3 py-2.5 text-sm">
+      Accounts aren’t being saved permanently right now, so one you made earlier may be gone and a new one may not last.
+    </p>
+  )
+}
+
 function AuthForm({ onSubmit, error, submitting, label, children }: { onSubmit: FormEventHandler; error: string | null; submitting: boolean; label: string; children: ReactNode }) {
   return (
     <form onSubmit={onSubmit} noValidate className="space-y-5">
@@ -85,6 +98,7 @@ export function SignupPage() {
         </>
       }
     >
+      <TemporaryAccountsNotice />
       <AuthForm onSubmit={form.submit} error={form.formError} submitting={form.submitting} label="Create account">
         <TextField label="Username" autoComplete="username" autoCapitalize="none" spellCheck={false} autoFocus maxLength={20} hint="Letters, numbers and underscores" {...form.field('username')} />
         <TextField label="Email" type="email" autoComplete="email" {...form.field('email')} />
@@ -112,8 +126,9 @@ export function LoginPage() {
         </>
       }
     >
+      <TemporaryAccountsNotice />
       <AuthForm onSubmit={form.submit} error={form.formError} submitting={form.submitting} label="Log in">
-        <TextField label="Email" type="email" autoComplete="email" autoFocus {...form.field('email')} />
+        <TextField label="Email or username" autoComplete="username" autoCapitalize="none" spellCheck={false} autoFocus {...form.field('email')} />
         <TextField label="Password" type="password" autoComplete="current-password" {...form.field('password')} />
         <p className="!mt-3 text-sm">
           <Link to="/forgot-password" className="text-ink-3 hover:text-ink">

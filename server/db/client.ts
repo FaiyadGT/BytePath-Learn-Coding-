@@ -7,10 +7,13 @@ export interface Queryable {
   query<T = Record<string, unknown>>(text: string, params?: unknown[]): Promise<T[]>
 }
 
-export interface Db extends Queryable {
+export interface Transaction extends Queryable {
   /** Several statements, no parameters. Used for migrations. */
   exec(sql: string): Promise<void>
-  transaction<T>(work: (tx: Queryable) => Promise<T>): Promise<T>
+}
+
+export interface Db extends Transaction {
+  transaction<T>(work: (tx: Transaction) => Promise<T>): Promise<T>
   close(): Promise<void>
 }
 
@@ -30,7 +33,7 @@ export function connectPostgres(connectionString: string): Db {
       const client = await pool.connect()
       try {
         await client.query('begin')
-        const result = await work(wrap(client))
+        const result = await work({ ...wrap(client), exec: async (sql) => void (await client.query(sql)) })
         await client.query('commit')
         return result
       } catch (error) {
@@ -55,7 +58,7 @@ export async function connectEmbedded(dir?: string): Promise<Db> {
     },
     transaction: (work) =>
       db.transaction((tx) =>
-        work({ query: async <T>(text: string, params?: unknown[]) => (await tx.query<T>(text, params)).rows }),
+        work({ query: async <T>(text: string, params?: unknown[]) => (await tx.query<T>(text, params)).rows, exec: async (sql) => void (await tx.exec(sql)) }),
       ),
     close: () => db.close(),
   }

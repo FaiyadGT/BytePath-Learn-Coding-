@@ -14,9 +14,10 @@ interface UserRow {
   display_name: string
   bio: string
   profile_public: boolean
+  is_admin: boolean
   created_at: Date
 }
-const USER_COLUMNS = 'u.id, u.username, u.email, u.display_name, u.bio, u.profile_public, u.created_at'
+const USER_COLUMNS = 'u.id, u.username, u.email, u.display_name, u.bio, u.profile_public, u.is_admin, u.created_at'
 
 const toUser = (r: UserRow): User => ({
   id: r.id,
@@ -25,6 +26,7 @@ const toUser = (r: UserRow): User => ({
   displayName: r.display_name,
   bio: r.bio,
   profilePublic: r.profile_public,
+  isAdmin: r.is_admin,
   createdAt: r.created_at.toISOString(),
 })
 
@@ -71,13 +73,14 @@ export function createAuthService(db: Db, sendMail: SendMail, appUrl: string) {
       })
     },
 
-    async logIn(email: string, password: string) {
+    /** Usernames can't contain @, so one can never be mistaken for someone else's email. */
+    async logIn(emailOrUsername: string, password: string) {
       const [row] = await db.query<UserRow & { password_hash: string }>(
-        `select ${USER_COLUMNS}, u.password_hash from users u where lower(u.email) = lower($1)`,
-        [email],
+        `select ${USER_COLUMNS}, u.password_hash from users u where lower(u.email) = lower($1) or lower(u.username) = lower($1)`,
+        [emailOrUsername],
       )
       const ok = await verifyPassword(password, row?.password_hash ?? (await decoyHash))
-      if (!row || !ok) throw new ApiError(401, 'invalid_credentials', 'Incorrect email or password.')
+      if (!row || !ok) throw new ApiError(401, 'invalid_credentials', 'Incorrect email, username or password.')
       return { user: toUser(row), token: await createSession(db, row.id) }
     },
 

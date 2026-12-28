@@ -44,7 +44,37 @@ export interface User {
   displayName: string
   bio: string
   profilePublic: boolean
+  isAdmin: boolean
   createdAt: string
+}
+
+export interface AdminOverview {
+  users: number
+  newThisWeek: number
+  activeThisWeek: number
+  lessonsCompleted: number
+  problemsSolved: number
+}
+
+/** One account as an admin sees it. */
+export interface AdminUser {
+  id: string
+  username: string
+  email: string
+  displayName: string
+  isAdmin: boolean
+  createdAt: string
+  lastActiveAt: string
+  lessonsCompleted: number
+  problemsSolved: number
+  submissions: number
+}
+
+export interface Health {
+  ok: boolean
+  executor: string
+  /** 'temporary' means accounts disappear when the server restarts. */
+  database: 'permanent' | 'temporary'
 }
 
 export interface TopicSummary {

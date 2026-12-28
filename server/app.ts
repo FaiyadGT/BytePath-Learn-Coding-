@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import express, { type Express } from 'express'
 import helmet from 'helmet'
+import type { Health } from '../shared/types.ts'
 import { config } from './config.ts'
 import type { Db } from './db/client.ts'
 import type { Executor } from './execution/types.ts'
@@ -9,10 +10,12 @@ import type { SendMail } from './lib/mailer.ts'
 import { createUserLock } from './execution/user-lock.ts'
 import { apiNotFound, errorHandler } from './middleware/errors.ts'
 import { sameOrigin } from './middleware/session.ts'
+import { adminRoutes } from './routes/admin.ts'
 import { apiRoutes, tryRoutes } from './routes/api.ts'
 import { authRoutes } from './routes/auth.ts'
 import { profileRoutes } from './routes/profiles.ts'
 import { createAchievementService } from './services/achievements.ts'
+import { createAdminService } from './services/admin.ts'
 import { createAuthService } from './services/auth.ts'
 import { createCollectionService } from './services/collections.ts'
 import { createDraftService } from './services/drafts.ts'
@@ -30,9 +33,12 @@ export interface Dependencies {
   db: Db
   executor: Executor
   sendMail: SendMail
+  /** False when accounts are lost on restart. */
+  permanent?: boolean
+  adminSecret?: string
 }
 
-export function createApp({ db, executor, sendMail }: Dependencies): Express {
+export function createApp({ db, executor, sendMail, permanent = true, adminSecret = config.ADMIN_SECRET }: Dependencies): Express {
   const auth = createAuthService(db, sendMail, config.APP_URL)
   const problems = createProblemService(db)
   const achievements = createAchievementService(db)
@@ -68,7 +74,7 @@ export function createApp({ db, executor, sendMail }: Dependencies): Express {
 
   app.get('/api/health', async (_req, res) => {
     await db.query('select 1')
-    res.json({ ok: true, executor: executor.name })
+    res.json({ ok: true, executor: executor.name, database: permanent ? 'permanent' : 'temporary' } satisfies Health)
   })
   app.use('/api', sameOrigin, express.json({ limit: '250kb' }))
   app.use('/api', (_req, res, next) => {
@@ -76,6 +82,7 @@ export function createApp({ db, executor, sendMail }: Dependencies): Express {
     next()
   })
   app.use('/api/auth', authRoutes(auth))
+  app.use('/api/admin', adminRoutes(auth, createAdminService(db, adminSecret)))
   app.use('/api/users', profileRoutes(auth, profiles))
   app.use('/api/try', tryRoutes({ submissions, lessons }))
   app.use('/api', apiRoutes({ auth, problems, submissions, stats, learning, collections, achievements, interviews, lessons, drafts }), apiNotFound)

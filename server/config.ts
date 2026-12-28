@@ -2,6 +2,8 @@ import { existsSync } from 'node:fs'
 import { z } from 'zod'
 
 if (existsSync('.env')) process.loadEnvFile('.env')
+// Some hosts name their database variable differently.
+process.env.DATABASE_URL ||= process.env.POSTGRES_URL ?? ''
 
 const optional = z
   .string()
@@ -26,6 +28,9 @@ const schema = z.object({
   /** PostgreSQL connection string. Without it, an embedded Postgres in PGLITE_DIR is used. */
   DATABASE_URL: optional,
   PGLITE_DIR: z.string().default('.data/pg'),
+
+  /** Private code that unlocks the admin page. At least 16 characters. */
+  ADMIN_SECRET: optional,
 
   EXECUTOR: z.enum(['judge0', 'docker']).default('judge0'),
   JUDGE0_URL: z

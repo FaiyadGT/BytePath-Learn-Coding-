@@ -15,8 +15,9 @@ import { type ExecutionRequest, type ExecutionResult, ExecutionUnavailableError 
 import type { Mail } from '../server/lib/mailer.ts'
 import { casesOf, PROBLEMS } from '../server/problems/index.ts'
 import { python, runLocally } from './local-python.ts'
-import type { Achievement, CheckAnswerResult, CurriculumData, DashboardData, ExerciseSubmitResult, LessonDetail, InterviewDetail, InterviewSummary, ListDetail, ListSummary, Page, ProblemDetail, ProblemSummary, PublicProfile, RunResult, StatisticsData, StudyPlanDetail, StudyPlanSummary, SubmissionDetail, SubmissionSummary, SubmitResult, TopicDetail, TopicSummary } from '../shared/types.ts'
+import type { Achievement, AdminOverview, AdminUser, User, CheckAnswerResult, CurriculumData, DashboardData, ExerciseSubmitResult, LessonDetail, InterviewDetail, InterviewSummary, ListDetail, ListSummary, Page, ProblemDetail, ProblemSummary, PublicProfile, RunResult, StatisticsData, StudyPlanDetail, StudyPlanSummary, SubmissionDetail, SubmissionSummary, SubmitResult, TopicDetail, TopicSummary } from '../shared/types.ts'
 
+const ADMIN_SECRET = 'test-secret-0123456789'
 let db: Db
 let server: Server
 let base: string
@@ -44,7 +45,7 @@ beforeAll(async () => {
   await migrate(db)
   await syncProblems(db)
   await syncCurriculum(db)
-  const app = createApp({ db, executor: { name: 'fake', execute: fakeExecute }, sendMail: async (m) => void mails.push(m) })
+  const app = createApp({ db, executor: { name: 'fake', execute: fakeExecute }, sendMail: async (m) => void mails.push(m), adminSecret: ADMIN_SECRET })
   server = app.listen(0)
   await new Promise((resolve) => server.once('listening', resolve))
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api`
@@ -100,6 +101,13 @@ describe('accounts', () => {
     expect(login.status).toBe(200)
     expect(login.setCookie).toMatch(/HttpOnly/i)
     expect(login.setCookie).toMatch(/SameSite=Lax/i)
+  })
+
+  it('logs in with a username too', async () => {
+    const { username } = await newUser()
+    const login = (name: string, password = 'correct horse') => new Client().post<{ user: User }>('/auth/login', { email: name, password })
+    expect((await login(` ${username.toUpperCase()} `)).body.user.username).toBe(username)
+    expect((await login(username, 'wrong horse')).status).toBe(401)
   })
 
   it('never stores or returns the password', async () => {
@@ -438,6 +446,40 @@ describe('mock interviews', () => {
     expect((await b.client.post(`/interviews/${id}/finish`, {})).status).toBe(404)
     expect((await active(a.client))!.finished).toBe(false)
     expect((await new Client().get('/interviews')).status).toBe(401)
+  })
+})
+
+describe('admin', () => {
+  it('is closed to visitors and ordinary accounts, and opens with the secret', async () => {
+    const { client, username, email } = await newUser()
+    for (const path of ['/admin/overview', '/admin/users']) {
+      expect((await new Client().get(path)).status).toBe(401)
+      expect((await client.get(path)).status).toBe(403)
+    }
+    expect((await new Client().post('/admin/claim', { code: ADMIN_SECRET })).status).toBe(401)
+    expect((await client.post<ErrorBody>('/admin/claim', { code: 'wrong' })).body.error.fields).toHaveProperty('code')
+    // Saying so in a profile update changes nothing.
+    await client.send('PATCH', '/auth/profile', { displayName: 'A', bio: '', isAdmin: true, is_admin: true })
+    expect((await client.get('/admin/users')).status).toBe(403)
+
+    expect((await client.post<{ user: User }>('/admin/claim', { code: ADMIN_SECRET })).body.user.isAdmin).toBe(true)
+    expect((await client.get<{ user: User }>('/auth/me')).body.user.isAdmin).toBe(true)
+
+    const other = await newUser()
+    await submit(other.client, 'ok')
+    const overview = (await client.get<AdminOverview>('/admin/overview')).body
+    const list = (await client.get<Page<AdminUser>>('/admin/users?pageSize=1')).body
+    expect(list.total).toBe(overview.users)
+    expect(list.items[0]).toMatchObject({ username: other.username, email: other.email, isAdmin: false, problemsSolved: 1, submissions: 1, lessonsCompleted: 0 })
+    expect(JSON.stringify(list)).not.toMatch(/scrypt|password/)
+
+    const found = (await client.get<Page<AdminUser>>(`/admin/users?sort=active&search=${encodeURIComponent(email.toUpperCase())}`)).body
+    expect(found.items.map((u) => u.username)).toEqual([username])
+    // Wildcards are searched for literally.
+    expect((await client.get<Page<AdminUser>>('/admin/users?search=%25')).body.total).toBe(0)
+
+    await db.query('update users set is_admin = false where username = $1', [username])
+    expect((await client.get('/admin/users')).status).toBe(403)
   })
 })
 
