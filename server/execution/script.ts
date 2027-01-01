@@ -1,5 +1,5 @@
-import { randomBytes } from 'node:crypto'
 import type { CaseResult, PlaygroundResult, RunResult, Verdict } from '../../shared/types.ts'
+import { newMarker } from './browser.ts'
 import type { Executor } from './types.ts'
 
 /**
@@ -59,12 +59,13 @@ for _stdin in _cases:
 type Reported = { syntax: string } | { out: string; error: string | null }
 
 export async function runScript(executor: Executor, code: string, cases: ScriptCase[]): Promise<RunResult> {
-  const marker = '@@' + randomBytes(9).toString('hex')
+  const marker = executor.marker ?? newMarker()
+  const limit = TIME_LIMIT_SEC * (executor.slowdown ?? 1)
   const execution = await executor.execute({
     language: 'python',
     source: scriptHarness(code, marker),
     stdin: JSON.stringify(cases.map((c) => c.stdin)),
-    timeLimitSec: TIME_LIMIT_SEC,
+    timeLimitSec: limit,
   })
 
   const reports: Reported[] = []
@@ -107,7 +108,7 @@ export async function runScript(executor: Executor, code: string, cases: ScriptC
     verdict = 'Wrong Answer'
   } else if (execution.outcome === 'time_limit') {
     verdict = 'Time Limit Exceeded'
-    errorMessage = `Your program did not finish within ${TIME_LIMIT_SEC} seconds. Check for a loop that never ends, or an input() waiting for a line that isn’t there.`
+    errorMessage = `Your program did not finish within ${limit} seconds. Check for a loop that never ends, or an input() waiting for a line that isn’t there.`
   } else {
     verdict = 'Runtime Error'
     errorMessage ??= execution.stderr.trim().slice(-2000) || 'Your program stopped before it finished.'

@@ -1,10 +1,13 @@
-import { type Request, Router } from 'express'
+import { type Request, type Response, Router } from 'express'
+import { ipKeyGenerator } from 'express-rate-limit'
 import { z } from 'zod'
 import { DIFFICULTIES, LANGUAGES } from '../../shared/types.ts'
 import { INTERVIEW_FORMATS } from '../content/interviews.ts'
+import { browserExecutor, ProgramReady } from '../execution/browser.ts'
+import type { Executor } from '../execution/types.ts'
 import { validTimeZone } from '../lib/dates.ts'
 import { notFound } from '../lib/errors.ts'
-import { executionLimit, guestExecutionLimit, publicLimit } from '../middleware/rate-limit.ts'
+import { browserRunLimit, executionLimit, guestExecutionLimit, publicLimit } from '../middleware/rate-limit.ts'
 import { currentUser, requireUser } from '../middleware/session.ts'
 import type { AchievementService } from '../services/achievements.ts'
 import type { AuthService } from '../services/auth.ts'
@@ -47,6 +50,34 @@ const codeBody = z.object({
     .refine((c) => !c.includes('\0'), 'Your code contains an invalid character.'),
 })
 
+/** Sent when Python runs in the browser: first to get the program, then with its output. */
+const browserBody = z.object({
+  browser: z
+    .union([
+      z.literal('prepare'),
+      z.object({
+        marker: z.string().regex(/^@@[0-9a-f]{18}$/),
+        outcome: z.enum(['ok', 'compile_error', 'runtime_error', 'time_limit']),
+        stdout: z.string().max(900_000),
+        stderr: z.string().max(50_000),
+        runtimeMs: z.number().int().min(0).max(120_000).nullable(),
+      }),
+    ])
+    .optional(),
+})
+
+/** Runs the work where the request asks: in the browser, or in the server's sandbox. */
+async function runFor<T>(req: Request, res: Response, work: (executor: Executor | undefined) => Promise<T>, status = 200): Promise<void> {
+  const { browser } = browserBody.parse(req.body)
+  try {
+    const result = await work(browser && browserExecutor(browser))
+    res.status(status).json(result)
+  } catch (error) {
+    if (!(error instanceof ProgramReady)) throw error
+    res.json({ program: error.program })
+  }
+}
+
 const lessonCode = codeBody.pick({ code: true })
 const checkBody = z.object({ answer: z.number().int().min(0).max(20) })
 const playgroundBody = lessonCode.extend({ input: z.string().max(2000, 'Use at most 2,000 characters of input.').default('') })
@@ -80,10 +111,11 @@ export interface Services {
 /** One sample problem and the first lesson are open to visitors without an account. */
 export function tryRoutes({ submissions, lessons }: Pick<Services, 'submissions' | 'lessons'>): Router {
   const router = Router()
-  const visitorOf = (req: Request) => `guest:${req.ip ?? 'unknown'}`
-  router.post('/run', guestExecutionLimit(), async (req, res) => {
+  const visitorOf = (req: Request) => `guest:${ipKeyGenerator(req.ip ?? '')}`
+  const browserRuns = browserRunLimit(visitorOf)
+  router.post('/run', guestExecutionLimit(), browserRuns, async (req, res) => {
     const { language, code } = codeBody.parse(req.body)
-    res.json(await submissions.run(visitorOf(req), 'two-sum', language, code))
+    await runFor(req, res, (executor) => submissions.run(visitorOf(req), 'two-sum', language, code, language === 'python' ? executor : undefined))
   })
 
   const reading = publicLimit()
@@ -95,15 +127,17 @@ export function tryRoutes({ submissions, lessons }: Pick<Services, 'submissions'
   router.post('/lesson/checks/:id', reading, (req, res) => {
     res.json(lessons.guest.answer(String(req.params.id), checkBody.parse(req.body).answer))
   })
-  router.post('/lesson/playground', lessonRuns, async (req, res) => {
+  router.post('/lesson/playground', lessonRuns, browserRuns, async (req, res) => {
     const { code, input } = playgroundBody.parse(req.body)
-    res.json(await lessons.guest.playground(visitorOf(req), code, input))
+    await runFor(req, res, (executor) => lessons.guest.playground(visitorOf(req), code, input, executor))
   })
-  router.post('/lesson/exercise/run', lessonRuns, async (req, res) => {
-    res.json(await lessons.guest.run(visitorOf(req), lessonCode.parse(req.body).code))
+  router.post('/lesson/exercise/run', lessonRuns, browserRuns, async (req, res) => {
+    const { code } = lessonCode.parse(req.body)
+    await runFor(req, res, (executor) => lessons.guest.run(visitorOf(req), code, executor))
   })
-  router.post('/lesson/exercise/submit', lessonRuns, async (req, res) => {
-    res.json(await lessons.guest.submit(visitorOf(req), lessonCode.parse(req.body).code))
+  router.post('/lesson/exercise/submit', lessonRuns, browserRuns, async (req, res) => {
+    const { code } = lessonCode.parse(req.body)
+    await runFor(req, res, (executor) => lessons.guest.submit(visitorOf(req), code, executor))
   })
   return router
 }
@@ -113,6 +147,7 @@ export function apiRoutes({ auth, problems, submissions, stats, learning, collec
   const router = Router()
   router.use(requireUser(auth))
   const executions = executionLimit()
+  const browserRuns = browserRunLimit((_req, res) => currentUser(res).id)
   const timeZone = (req: Request) => validTimeZone(req.get('X-Timezone'))
 
   router.get('/dashboard', async (req, res) => {
@@ -134,17 +169,17 @@ export function apiRoutes({ auth, problems, submissions, stats, learning, collec
     const { answer } = checkBody.parse(req.body)
     res.json(await lessons.answer(currentUser(res).id, req.params.slug, req.params.id, answer, timeZone(req)))
   })
-  router.post('/lessons/:slug/playground', executions, async (req, res) => {
+  router.post('/lessons/:slug/playground', executions, browserRuns, async (req, res) => {
     const { code, input } = playgroundBody.parse(req.body)
-    res.json(await lessons.playground(currentUser(res).id, String(req.params.slug), code, input))
+    await runFor(req, res, (executor) => lessons.playground(currentUser(res).id, String(req.params.slug), code, input, executor))
   })
-  router.post('/lessons/:slug/exercise/run', executions, async (req, res) => {
+  router.post('/lessons/:slug/exercise/run', executions, browserRuns, async (req, res) => {
     const { code } = lessonCode.parse(req.body)
-    res.json(await lessons.run(currentUser(res).id, String(req.params.slug), code))
+    await runFor(req, res, (executor) => lessons.run(currentUser(res).id, String(req.params.slug), code, executor))
   })
-  router.post('/lessons/:slug/exercise/submit', executions, async (req, res) => {
+  router.post('/lessons/:slug/exercise/submit', executions, browserRuns, async (req, res) => {
     const { code } = lessonCode.parse(req.body)
-    res.json(await lessons.submit(currentUser(res).id, String(req.params.slug), code, timeZone(req)))
+    await runFor(req, res, (executor) => lessons.submit(currentUser(res).id, String(req.params.slug), code, timeZone(req), executor))
   })
   router.post('/lessons/:slug/time', async (req, res) => {
     const { seconds } = z.object({ seconds: z.number().min(0).max(600) }).parse(req.body)
@@ -206,13 +241,13 @@ export function apiRoutes({ auth, problems, submissions, stats, learning, collec
     await drafts.remove(currentUser(res).id, req.params.slug, language)
     res.status(204).end()
   })
-  router.post('/problems/:slug/run', executions, async (req, res) => {
+  router.post('/problems/:slug/run', executions, browserRuns, async (req, res) => {
     const { language, code } = codeBody.parse(req.body)
-    res.json(await submissions.run(currentUser(res).id, String(req.params.slug), language, code))
+    await runFor(req, res, (executor) => submissions.run(currentUser(res).id, String(req.params.slug), language, code, language === 'python' ? executor : undefined))
   })
-  router.post('/problems/:slug/submissions', executions, async (req, res) => {
+  router.post('/problems/:slug/submissions', executions, browserRuns, async (req, res) => {
     const { language, code } = codeBody.parse(req.body)
-    res.status(201).json(await submissions.submit(currentUser(res).id, String(req.params.slug), language, code, timeZone(req)))
+    await runFor(req, res, (executor) => submissions.submit(currentUser(res).id, String(req.params.slug), language, code, timeZone(req), language === 'python' ? executor : undefined), 201)
   })
 
   router.get('/submissions', async (req, res) => {

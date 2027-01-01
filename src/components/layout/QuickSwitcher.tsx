@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import type { Page, ProblemSummary } from '../../../shared/types'
 import { api, query } from '../../api/client'
 import { useDebounced } from '../../hooks/useBrowser'
+import { useShortMenus } from '../../hooks/useMenus'
 import { DifficultyBadge } from '../ui/Badges'
 import { Modal } from '../ui/Dialog'
 
@@ -23,6 +24,8 @@ const PAGES = [
   { title: 'Settings', path: '/settings', keywords: 'account preferences' },
 ]
 
+const FIRST = ['/dashboard', '/learn', '/settings']
+
 export function QuickSwitcher() {
   const navigate = useNavigate()
   const listId = useId()
@@ -31,7 +34,9 @@ export function QuickSwitcher() {
   const [text, setText] = useState('')
   const [active, setActive] = useState(0)
   const settled = useDebounced(text.trim(), 180)
-  const matches = PAGES.filter((page) => `${page.title} ${page.keywords}`.toLowerCase().includes(text.trim().toLowerCase()))
+  const short = useShortMenus()
+  // A newcomer sees the same few pages as in the menu, but can still search for the rest.
+  const matches = PAGES.filter((page) => (!short || text.trim() !== '' || FIRST.includes(page.path)) && `${page.title} ${page.keywords}`.toLowerCase().includes(text.trim().toLowerCase()))
   const [problems, setProblems] = useState<ProblemSummary[]>([])
   const [searching, setSearching] = useState(false)
   const [searchError, setSearchError] = useState(false)

@@ -5,8 +5,8 @@ import { useAuth } from '../../hooks/useAuth'
 import type { Recovery } from '../../lib/recovery'
 import { InlineText } from '../ui/RichText'
 
-/** A short, concrete next step after a failed run. */
-export function RecoveryCard({ recovery, currentLesson, collapsed = false }: { recovery: Recovery; currentLesson?: string; collapsed?: boolean }) {
+/** What went wrong, where, and a concrete next step. */
+export function RecoveryCard({ recovery, currentLesson }: { recovery: Recovery; currentLesson?: string }) {
   const { user } = useAuth()
   const wantsLesson = recovery.lesson !== null && recovery.lesson !== currentLesson
   const { data } = useCurriculum(!!user && wantsLesson)
@@ -17,12 +17,13 @@ export function RecoveryCard({ recovery, currentLesson, collapsed = false }: { r
 
   const body = (
     <>
+      {recovery.line !== null && (
+        <div className="mb-3 flex items-baseline gap-3 overflow-x-auto rounded-md border border-line bg-canvas px-3 py-2">
+          <span className="shrink-0 text-sm text-ink-3">Line {recovery.line}</span>
+          {recovery.source && <code className="whitespace-pre font-mono text-sm">{recovery.source}</code>}
+        </div>
+      )}
       <ol className="list-decimal space-y-1.5 pl-5 text-ink-2 marker:text-ink-3">
-        {recovery.line !== null && (
-          <li>
-            Start at <strong className="font-semibold text-ink">line {recovery.line}</strong>. It is marked in the editor.
-          </li>
-        )}
         {recovery.steps.map((step) => (
           <li key={step}>
             <InlineText text={step} />
@@ -48,18 +49,20 @@ export function RecoveryCard({ recovery, currentLesson, collapsed = false }: { r
       </span>
     </span>
   )
-  if (collapsed) {
-    return (
-      <details className={box}>
-        <summary className="cursor-pointer">{heading}</summary>
-        <div className="mt-3">{body}</div>
-      </details>
-    )
-  }
   return (
-    <section aria-label="What to try next" className={box}>
+    <section aria-label="What went wrong and what to try" className={box}>
       <p className="mb-2">{heading}</p>
       {body}
     </section>
+  )
+}
+
+/** Python's own words, for anyone who wants them. Learning to read these matters too, but second. */
+export function RawError({ message }: { message: string }) {
+  return (
+    <details className="rounded-md border border-line bg-canvas">
+      <summary className="cursor-pointer px-3 py-2 text-sm text-ink-3 hover:text-ink">Show the original error message</summary>
+      <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words border-t border-line px-3 py-2.5 font-mono text-sm text-ink-2">{message}</pre>
+    </details>
   )
 }

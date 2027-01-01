@@ -16,7 +16,7 @@ function toApiError(error: unknown): ApiError {
     return new ApiError(
       503,
       'execution_unavailable',
-      'The code runner isn’t responding right now. Your code is safe and nothing was recorded. Try again in a minute.',
+      'The code runner isn’t responding right now. Your code is safe and nothing was recorded. Try again in a minute, or use Python, which runs in your browser.',
     )
   }
   const { status, type, code } = (error ?? {}) as { status?: number; type?: string; code?: string }

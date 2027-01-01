@@ -32,8 +32,17 @@ export default {
       },
       keyframes: {
         rise: { from: { opacity: '0', transform: 'translateY(4px)' }, to: { opacity: '1', transform: 'none' } },
+        'grow-up': { from: { transform: 'scaleY(0)' }, to: { transform: 'none' } },
+        'grow-across': { from: { transform: 'scaleX(0)' }, to: { transform: 'none' } },
+        pop: { '0%': { transform: 'scale(0.6)', opacity: '0' }, '70%': { transform: 'scale(1.12)' }, '100%': { transform: 'none', opacity: '1' } },
       },
-      animation: { rise: 'rise 160ms ease-out' },
+      animation: {
+        rise: 'rise 160ms ease-out',
+        // `both` keeps the starting state during a staggered delay.
+        'grow-up': 'grow-up 600ms cubic-bezier(0.2, 0.8, 0.2, 1) both',
+        'grow-across': 'grow-across 400ms ease-out both',
+        pop: 'pop 260ms ease-out',
+      },
     },
   },
   plugins: [],

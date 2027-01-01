@@ -121,12 +121,35 @@ export function createStatsService(db: Queryable, problems: ProblemService, subm
     return result
   }
 
+  async function week(userId: string, timeZone: string): Promise<DashboardData['week']> {
+    const today = dayIn(timeZone)
+    const first = addDays(today, -6)
+    const [studied, finished] = await Promise.all([
+      db.query<{ day: string; seconds: number }>(
+        `select to_char(day, 'YYYY-MM-DD') as day, seconds from study_time where user_id = $1 and day >= $2::date`,
+        [userId, first],
+      ),
+      db.query<{ day: string; n: number }>(
+        `select to_char(created_at at time zone $2::text, 'YYYY-MM-DD') as day, count(*)::int as n from user_activity
+         where user_id = $1 and type in ('lesson_completed', 'problem_solved') and created_at > now() - interval '8 days' group by 1`,
+        [userId, timeZone],
+      ),
+    ])
+    const secondsOn = new Map(studied.map((r) => [r.day, r.seconds]))
+    const finishedOn = new Map(finished.map((r) => [r.day, r.n]))
+    return Array.from({ length: 7 }, (_, i) => addDays(first, i)).map((date) => ({
+      date,
+      minutes: Math.ceil((secondsOn.get(date) ?? 0) / 60),
+      finished: finishedOn.get(date) ?? 0,
+    }))
+  }
+
   return {
     core,
     days,
 
     async dashboard(userId: string, timeZone: string): Promise<Omit<DashboardData, 'learning'>> {
-      const [stats, all, recent, activity, earned, dueRows] = await Promise.all([
+      const [stats, all, recent, activity, earned, dueRows, lastWeek] = await Promise.all([
         core(userId, timeZone),
         problems.all(userId),
         submissions.list(userId, { page: 1, pageSize: 5 }),
@@ -142,6 +165,7 @@ export function createStatsService(db: Queryable, problems: ProblemService, subm
            where r.user_id = $1 and r.next_review_at <= now() order by r.next_review_at, p.number limit 5`,
           [userId],
         ),
+        week(userId, timeZone),
       ])
       const daily = dailyProblem(all, dayIn(timeZone))
       const dueOrder = new Map(dueRows.map((row, index) => [row.slug, index]))
@@ -165,6 +189,7 @@ export function createStatsService(db: Queryable, problems: ProblemService, subm
         ]
           .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
           .slice(0, 6),
+        week: lastWeek,
       }
     },
 

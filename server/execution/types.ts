@@ -24,6 +24,10 @@ export interface ExecutionResult {
  */
 export interface Executor {
   readonly name: string
+  /** Result marker to use instead of a new one, when the program was already sent out to run. */
+  readonly marker?: string
+  /** How many times longer programs may take here. */
+  readonly slowdown?: number
   execute(request: ExecutionRequest): Promise<ExecutionResult>
 }
 

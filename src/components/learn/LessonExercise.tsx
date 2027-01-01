@@ -7,20 +7,21 @@ import { useRunExercise, useSubmitExercise } from '../../api/learn'
 import { useAuth } from '../../hooks/useAuth'
 import { storage } from '../../hooks/useBrowser'
 import { lessonDraftKey } from '../../lib/guest-lesson'
-import { errorLine, recover } from '../../lib/recovery'
+import { lineToMark, recover } from '../../lib/recovery'
 import { CaseView } from '../workspace/CaseView'
 import { CodeEditor } from '../workspace/CodeEditor'
 import { VerdictLabel } from '../ui/Badges'
 import { Button } from '../ui/Button'
 import { InlineText, RichText } from '../ui/RichText'
-import { RecoveryCard } from './RecoveryCard'
+import { RunningNote } from '../workspace/RunningNote'
+import { RawError, RecoveryCard } from './RecoveryCard'
 
 /** Plain words for verdicts, since this is often someone’s first program. */
 const EXPLAIN: Record<string, string> = {
   'Wrong Answer': 'Your program ran, but its output doesn’t match. Compare the two below.',
-  'Compilation Error': 'Python couldn’t read your code. The message shows the line.',
+  'Compilation Error': 'Python couldn’t read your code, so nothing ran.',
   'Runtime Error': 'Your program started but stopped with an error.',
-  'Time Limit Exceeded': 'Your program took too long.',
+  'Time Limit Exceeded': 'Your program was still going, so it was stopped.',
 }
 
 /** Monaco is large, so the page loads this part on demand. */
@@ -29,7 +30,7 @@ export default function LessonExercise({ slug, exercise, onEarned }: { slug: str
   const [marked, setMarked] = useState<number | null>(null)
   const [code, setCode] = useState(() => storage.get(key) ?? exercise.starter)
   const [hints, setHints] = useState(0)
-  const [outcome, setOutcome] = useState<{ kind: 'run' | 'submit'; result: RunResult } | { kind: 'error'; message: string } | null>(null)
+  const [outcome, setOutcome] = useState<{ kind: 'run' | 'submit'; result: RunResult; code: string } | { kind: 'error'; message: string } | null>(null)
   const run = useRunExercise(slug)
   const submit = useSubmitExercise(slug)
   const busy = run.isPending || submit.isPending
@@ -48,12 +49,12 @@ export default function LessonExercise({ slug, exercise, onEarned }: { slug: str
     try {
       if (kind === 'run') {
         const result = await run.mutateAsync(code)
-        setOutcome({ kind, result })
-        setMarked(errorLine(result.errorMessage))
+        setOutcome({ kind, result, code })
+        setMarked(lineToMark(result, code))
       } else {
         const data = await submit.mutateAsync(code)
-        setOutcome({ kind, result: data.result })
-        setMarked(errorLine(data.result.errorMessage))
+        setOutcome({ kind, result: data.result, code })
+        setMarked(lineToMark(data.result, code))
         if ('earned' in data) onEarned(data.earned)
       }
     } catch (e) {
@@ -64,7 +65,7 @@ export default function LessonExercise({ slug, exercise, onEarned }: { slug: str
   const result = outcome && outcome.kind !== 'error' ? outcome.result : null
   const wasRun = outcome?.kind === 'run'
   const answer = exercise.kind === 'function' ? 'return' : 'print'
-  const recovery = result && recover({ ...result, failed: result.cases.find((c) => c.status === 'failed') ?? null, answer }, 'python')
+  const recovery = result && recover({ ...result, failed: result.cases.find((c) => c.status === 'failed') ?? null, answer, code: outcome && outcome.kind !== 'error' ? outcome.code : code }, 'python')
   const shownCases = result ? result.cases.filter((c, i) => c.status !== 'not_run' || i === 0) : []
 
   return (
@@ -127,6 +128,7 @@ export default function LessonExercise({ slug, exercise, onEarned }: { slug: str
       )}
 
       <div aria-live="polite">
+        {busy && <RunningNote>Running your program…</RunningNote>}
         {outcome?.kind === 'error' && <p className="rounded-md border border-hard-mark/50 bg-hard-mark/10 px-4 py-3 text-sm">{outcome.message}</p>}
         {result && (
           <div className="space-y-4 rounded-lg border border-line bg-panel p-5">
@@ -141,11 +143,11 @@ export default function LessonExercise({ slug, exercise, onEarned }: { slug: str
               {result.verdict === 'Accepted' ? (
                 <p className="mt-1 text-ink-2">{wasRun ? 'The example passes. Submit to check every test.' : 'Every test passes.'}</p>
               ) : (
-                <p className="mt-1 text-ink-2">{result.verdict === 'Compilation Error' ? 'Syntax error: ' : ''}{EXPLAIN[result.verdict]}</p>
+                <p className="mt-1 text-ink-2">{EXPLAIN[result.verdict]}</p>
               )}
             </div>
-            {result.errorMessage && <pre className="overflow-x-auto whitespace-pre-wrap rounded-md border border-hard-mark/50 bg-canvas px-3 py-2 font-mono text-sm text-fail">{result.errorMessage}</pre>}
             {recovery && <RecoveryCard recovery={recovery} currentLesson={slug} />}
+            {result.errorMessage && <RawError message={result.errorMessage} />}
             {result.verdict !== 'Accepted' &&
               shownCases
                 .filter((c) => c.status !== 'passed')

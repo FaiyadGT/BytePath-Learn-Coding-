@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import type { DashboardData, LearningSummary } from '../../../shared/types'
 import { plural } from '../../lib/format'
-import { Meter } from '../stats/Progress'
+import { LessonTrack } from '../dashboard/LessonTrack'
 import { ButtonLink } from '../ui/Button'
 import { Card } from '../ui/Card'
 import { InlineText } from '../ui/RichText'
@@ -75,15 +75,16 @@ export function PathCard({ learning, onShowAll }: { learning: LearningSummary; o
       <div className="mb-1.5 flex justify-between text-sm text-ink-3">
         <span>Programming foundations</span>
         <span className="tabular-nums">
-          {learning.completed} of {learning.total} lessons
+          {learning.foundations.completed} of {learning.foundations.total} lessons
         </span>
       </div>
-      <Meter value={learning.completed} max={learning.total} label="Lessons completed" />
+      <LessonTrack done={learning.foundations.completed} total={learning.foundations.total} label="Lessons completed" />
       <ol className="mt-5 list-decimal space-y-2 pl-5 text-ink-2 marker:text-ink-3">
         <li>Learn the building blocks: variables, decisions, loops, functions and lists.</li>
         <li>Finish with a short lesson that introduces the problem editor.</li>
         <li>Solve your first library problem.</li>
       </ol>
+      <p className="mt-4 text-sm text-ink-3">Problems, practice and statistics join the menu when you finish these lessons.</p>
       <div className="mt-5 border-t border-line pt-4 text-sm text-ink-3">
         Already know how to code?{' '}
         <Link to="/study-plans/first-steps" className="font-medium text-ink underline decoration-line-strong underline-offset-4 hover:decoration-ink">
@@ -91,7 +92,7 @@ export function PathCard({ learning, onShowAll }: { learning: LearningSummary; o
         </Link>{' '}
         or{' '}
         <button type="button" onClick={onShowAll} className="font-medium text-ink underline decoration-line-strong underline-offset-4 hover:decoration-ink">
-          show the full dashboard
+          show all features
         </button>
         .
       </div>

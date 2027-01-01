@@ -2,6 +2,7 @@ import Editor, { type OnMount } from '@monaco-editor/react'
 import { useEffect, useRef, useState } from 'react'
 import type { Language } from '../../../shared/types'
 import { THEME } from '../../lib/monaco'
+import { warmUpPython } from '../../lib/python'
 import { Skeleton } from '../ui/States'
 
 export function CodeEditor({
@@ -25,6 +26,10 @@ export function CodeEditor({
 }) {
   const [editor, setEditor] = useState<Parameters<OnMount>[0] | null>(null)
   const marks = useRef<ReturnType<Parameters<OnMount>[0]['createDecorationsCollection']> | null>(null)
+  // Anyone with an editor open is about to run something.
+  useEffect(() => {
+    if (language === 'python' && !readOnly) warmUpPython()
+  }, [language, readOnly])
   useEffect(() => {
     if (!editor) return
     marks.current ??= editor.createDecorationsCollection()

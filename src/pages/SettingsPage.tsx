@@ -2,13 +2,14 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import type { User } from '../../shared/types'
-import { api } from '../api/client'
+import { api, errorMessage } from '../api/client'
 import { Button } from '../components/ui/Button'
 import { Card, PageHeader } from '../components/ui/Card'
 import { TextArea, TextField } from '../components/ui/Field'
 import { useToast } from '../components/ui/Toast'
 import { useAuth, useUser } from '../hooks/useAuth'
 import { useTitle } from '../hooks/useBrowser'
+import { useShowEverything } from '../hooks/useMenus'
 import { useForm } from '../hooks/useForm'
 import { formatDate } from '../lib/format'
 
@@ -21,6 +22,7 @@ export default function SettingsPage() {
       <PageHeader title="Settings" />
       <div className="space-y-6">
         <ProfileForm />
+        <MenuPreference />
         <PasswordForm />
       </div>
     </div>
@@ -72,6 +74,29 @@ function ProfileForm() {
           </Link>
         </div>
       </form>
+    </Card>
+  )
+}
+
+function MenuPreference() {
+  const user = useUser()
+  const toast = useToast()
+  const showEverything = useShowEverything()
+  const [saving, setSaving] = useState(false)
+  async function change(next: boolean) {
+    setSaving(true)
+    await showEverything(next).catch((e: unknown) => toast(errorMessage(e), 'error'))
+    setSaving(false)
+  }
+  return (
+    <Card title="Menus">
+      <label className="flex cursor-pointer items-start gap-3">
+        <input type="checkbox" checked={user.showEverything} disabled={saving} onChange={(e) => void change(e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 accent-accent" />
+        <span>
+          <span className="block font-medium">Always show all features</span>
+          <span className="block text-sm text-ink-3">When this is off, the menus stay short until you finish the beginner lessons or solve 3 problems.</span>
+        </span>
+      </label>
     </Card>
   )
 }

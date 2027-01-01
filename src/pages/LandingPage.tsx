@@ -15,7 +15,7 @@ const STEPS = [
 ]
 
 const FEATURES = [
-  ['Your code really runs', 'Python, Java, C++ and JavaScript are compiled and executed in an isolated sandbox, with the actual output, runtime and memory for each attempt.'],
+  ['Your code really runs', 'Python runs right in your browser, and Java, C++ and JavaScript in an isolated sandbox. You see the actual output of every attempt.'],
   ['Failures you can learn from', 'When a case fails you see its input, your output and what was expected, with a suggestion for what to check next.'],
   ['Hints before answers', 'Each problem has step-by-step hints and an editorial that explains the idea, its complexity and a full solution.'],
   ['Progress you can trust', 'Streaks, acceptance rate and topic coverage are all calculated from the solutions you submit.'],

@@ -1,13 +1,14 @@
-import { Loader2, Play, RotateCcw } from 'lucide-react'
+import { Play, RotateCcw } from 'lucide-react'
 import { useId, useState } from 'react'
 import type { LessonSection } from '../../../shared/types'
 import { errorMessage } from '../../api/client'
 import { usePlayground } from '../../api/learn'
-import { errorLine, recover } from '../../lib/recovery'
+import { lineToMark, recover } from '../../lib/recovery'
 import { Button } from '../ui/Button'
 import { InlineText } from '../ui/RichText'
 import { CodeEditor } from '../workspace/CodeEditor'
-import { RecoveryCard } from './RecoveryCard'
+import { RunningNote } from '../workspace/RunningNote'
+import { RawError, RecoveryCard } from './RecoveryCard'
 
 type Section = Extract<LessonSection, { kind: 'playground' }>
 
@@ -29,11 +30,11 @@ export default function Playground({ slug, section, index }: { slug: string; sec
   }
   const start = () => {
     setMarked(null)
-    run.mutate({ code, input }, { onSuccess: (data) => setMarked(errorLine(data.errorMessage)) })
+    run.mutate({ code, input }, { onSuccess: (data) => setMarked(data.status === 'ok' ? null : lineToMark({ verdict: VERDICT[data.status], errorMessage: data.errorMessage }, code)) })
   }
   const recovery =
     result && result.status !== 'ok'
-      ? recover({ verdict: VERDICT[result.status], errorMessage: result.errorMessage, failed: null, answer: 'print' }, 'python')
+      ? recover({ verdict: VERDICT[result.status], errorMessage: result.errorMessage, failed: null, answer: 'print', code: run.variables?.code }, 'python')
       : null
 
   return (
@@ -77,14 +78,12 @@ export default function Playground({ slug, section, index }: { slug: string; sec
           <Button variant="primary" icon={<Play size={14} aria-hidden />} loading={run.isPending} disabled={!code.trim()} onClick={start}>
             Run
           </Button>
-          <p className="text-sm text-ink-3">Run sends your program to a computer that carries it out, top to bottom.</p>
+          <p className="text-sm text-ink-3">Your computer carries out the program, top to bottom.</p>
         </div>
         <div aria-live="polite" className="border-t border-line px-4 py-3">
           <p className="mb-1 text-xs text-ink-3">Output</p>
           {run.isPending ? (
-            <p className="flex items-center gap-2 text-sm text-ink-2">
-              <Loader2 size={14} className="animate-spin" aria-hidden /> Running your program…
-            </p>
+            <RunningNote className="text-sm">Running your program…</RunningNote>
           ) : run.error ? (
             <p className="text-sm text-fail">{errorMessage(run.error)}</p>
           ) : result ? (
@@ -92,7 +91,7 @@ export default function Playground({ slug, section, index }: { slug: string; sec
               {(result.output || result.status === 'ok') && (
                 <pre className="max-h-60 overflow-auto whitespace-pre-wrap break-words font-mono text-sm">{result.output || <span className="text-ink-3">The program ran, but printed nothing.</span>}</pre>
               )}
-              {result.errorMessage && <pre className="overflow-x-auto whitespace-pre-wrap font-mono text-sm text-fail">{result.errorMessage}</pre>}
+              {result.errorMessage && <p className="text-sm text-fail">{result.status === 'syntax' ? 'Python couldn’t read the program, so nothing ran.' : 'The program stopped here.'} See below for what to fix.</p>}
               {result.status === 'ok' && result.output && !changed && <p className="mt-2 text-sm text-ink-3">Each print wrote one line, in the same order as the program.</p>}
             </>
           ) : (
@@ -101,6 +100,7 @@ export default function Playground({ slug, section, index }: { slug: string; sec
         </div>
       </div>
       {recovery && !run.isPending && <RecoveryCard recovery={recovery} currentLesson={slug} />}
+      {result?.errorMessage && !run.isPending && <RawError message={result.errorMessage} />}
       {section.tries.length > 0 && (
         <div>
           <p className="mb-2 font-medium">Now change something</p>

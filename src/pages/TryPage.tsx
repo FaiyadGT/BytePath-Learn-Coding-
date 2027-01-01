@@ -4,6 +4,8 @@ import { Link } from 'react-router-dom'
 import type { Language } from '../../shared/types'
 import { useTryCode } from '../api/queries'
 import { CaseView } from '../components/workspace/CaseView'
+import { RawError, RecoveryCard } from '../components/learn/RecoveryCard'
+import { RunningNote } from '../components/workspace/RunningNote'
 import { CodeEditor } from '../components/workspace/CodeEditor'
 import { DifficultyBadge } from '../components/ui/Badges'
 import { Button, ButtonLink } from '../components/ui/Button'
@@ -11,6 +13,7 @@ import { Card, PageHeader } from '../components/ui/Card'
 import { ErrorState } from '../components/ui/States'
 import { useTitle } from '../hooks/useBrowser'
 import { formatMemory, formatRuntime } from '../lib/format'
+import { recover } from '../lib/recovery'
 
 const DEMO_CODE = [
   'class Solution:',
@@ -34,6 +37,8 @@ export default function TryPage() {
     run.reset()
     await run.mutateAsync({ language: LANGUAGE, code }).catch(() => undefined)
   }
+
+  const recovery = run.data && recover({ ...run.data, failed: run.data.cases.find((c) => c.status === 'failed') ?? null, answer: 'return', code: run.variables?.code }, LANGUAGE)
 
   return (
     <div>
@@ -74,7 +79,7 @@ export default function TryPage() {
               <CodeEditor language={LANGUAGE} value={code} onChange={setCode} fontSize={14} path="try/two-sum/python" />
             </div>
             <div className="flex items-center justify-between gap-3 border-t border-line px-4 py-3">
-              <p className="text-sm text-ink-3">Sample cases only. Runs are rate-limited.</p>
+              <p className="text-sm text-ink-3">Checks the sample cases, right here in your browser.</p>
               <Button variant="primary" icon={<Play size={14} aria-hidden />} loading={run.isPending} disabled={run.isPending || !code.trim()} onClick={() => void runCode()}>
                 Run code
               </Button>
@@ -84,7 +89,7 @@ export default function TryPage() {
           <div aria-live="polite">
             <Card title="Result">
               {run.isPending ? (
-                <p className="text-ink-2">Running the sample cases…</p>
+                <RunningNote>Running the sample cases…</RunningNote>
               ) : run.error ? (
                 <ErrorState error={run.error} onRetry={() => void runCode()} />
               ) : run.data ? (
@@ -98,7 +103,8 @@ export default function TryPage() {
                     {run.data.runtimeMs !== null && <span className="text-ink-3">{formatRuntime(run.data.runtimeMs)}</span>}
                     {run.data.memoryKb !== null && <span className="text-ink-3">{formatMemory(run.data.memoryKb)}</span>}
                   </p>
-                  {run.data.errorMessage && <pre className="whitespace-pre-wrap break-words rounded-md border border-line bg-canvas p-3 font-mono text-sm">{run.data.errorMessage}</pre>}
+                  {recovery && <RecoveryCard recovery={recovery} />}
+                  {run.data.errorMessage && <RawError message={run.data.errorMessage} />}
                   <div className="space-y-5">
                     {run.data.cases.map((result) => (
                       <section key={result.index} className="border-t border-line pt-4">

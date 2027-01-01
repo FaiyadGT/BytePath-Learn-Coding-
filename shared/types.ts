@@ -45,6 +45,8 @@ export interface User {
   bio: string
   profilePublic: boolean
   isAdmin: boolean
+  /** Asked for the full menu before finishing the basics. */
+  showEverything: boolean
   createdAt: string
 }
 
@@ -68,6 +70,30 @@ export interface AdminUser {
   lessonsCompleted: number
   problemsSolved: number
   submissions: number
+  /** The first lesson they haven't finished; null once they have finished them all. */
+  currentLesson: string | null
+  /** When they asked for a new password, until they have one. */
+  resetRequestedAt: string | null
+}
+
+/** How far people get in the course. Admins are left out. */
+export interface AdminLessons {
+  learners: number
+  /** People with no activity for this many days count as stopped. */
+  quietDays: number
+  lessons: {
+    slug: string
+    title: string
+    module: string
+    started: number
+    completed: number
+    /** People whose next step is this lesson, and how many of them have gone quiet. */
+    here: number
+    stopped: number
+    averageMinutes: number | null
+    /** Submissions needed to solve the exercise, averaged over those who solved it. */
+    averageTries: number | null
+  }[]
 }
 
 export interface Health {
@@ -75,6 +101,8 @@ export interface Health {
   executor: string
   /** 'temporary' means accounts disappear when the server restarts. */
   database: 'permanent' | 'temporary'
+  /** Whether password reset emails can be sent. */
+  email: boolean
 }
 
 export interface TopicSummary {
@@ -324,6 +352,10 @@ export interface LearningSummary {
   /** Lessons written so far. */
   total: number
   studySeconds: number
+  /** Level 0, which everything else builds on. */
+  foundations: { completed: number; total: number }
+  /** Finished the basics, or showed they already know them by solving problems. */
+  settledIn: boolean
   /** The first lesson that is open and not yet complete. */
   next: {
     slug: string
@@ -441,6 +473,27 @@ export interface PlaygroundResult {
   errorMessage: string | null
 }
 
+/**
+ * Python runs in the visitor's own browser. The server sends the program to run, and later
+ * checks its output; expected answers never leave the server.
+ */
+export interface BrowserProgram {
+  source: string
+  stdin: string
+  timeLimitSec: number
+  /** Starts each line of the output that carries a result. */
+  marker: string
+}
+
+/** What happened when the browser ran a `BrowserProgram`. */
+export interface BrowserExecution {
+  marker: string
+  outcome: 'ok' | 'compile_error' | 'runtime_error' | 'time_limit'
+  stdout: string
+  stderr: string
+  runtimeMs: number | null
+}
+
 /** Visitors have no saved progress, so the browser keeps it until they sign up. */
 export type GuestCheckResult = Pick<CheckAnswerResult, 'result'>
 export type GuestSubmitResult = Pick<ExerciseSubmitResult, 'result' | 'solution'>
@@ -461,6 +514,8 @@ export interface DashboardData {
   recommended: (ProblemSummary & { reason: string })[]
   recentSubmissions: SubmissionSummary[]
   activity: ActivityItem[]
+  /** The last seven days, ending today. `finished` counts lessons and problems. */
+  week: { date: string; minutes: number; finished: number }[]
 }
 
 export interface StatisticsData {

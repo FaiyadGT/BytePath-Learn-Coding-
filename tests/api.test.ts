@@ -15,7 +15,7 @@ import { type ExecutionRequest, type ExecutionResult, ExecutionUnavailableError 
 import type { Mail } from '../server/lib/mailer.ts'
 import { casesOf, PROBLEMS } from '../server/problems/index.ts'
 import { python, runLocally } from './local-python.ts'
-import type { Achievement, AdminOverview, AdminUser, User, CheckAnswerResult, CurriculumData, DashboardData, ExerciseSubmitResult, LessonDetail, InterviewDetail, InterviewSummary, ListDetail, ListSummary, Page, ProblemDetail, ProblemSummary, PublicProfile, RunResult, StatisticsData, StudyPlanDetail, StudyPlanSummary, SubmissionDetail, SubmissionSummary, SubmitResult, TopicDetail, TopicSummary } from '../shared/types.ts'
+import type { Achievement, AdminLessons, AdminOverview, BrowserProgram, AdminUser, User, CheckAnswerResult, CurriculumData, DashboardData, ExerciseSubmitResult, LessonDetail, InterviewDetail, InterviewSummary, ListDetail, ListSummary, Page, ProblemDetail, ProblemSummary, PublicProfile, RunResult, StatisticsData, StudyPlanDetail, StudyPlanSummary, SubmissionDetail, SubmissionSummary, SubmitResult, TopicDetail, TopicSummary } from '../shared/types.ts'
 
 const ADMIN_SECRET = 'test-secret-0123456789'
 let db: Db
@@ -264,6 +264,43 @@ describe('running and submitting', () => {
   })
 })
 
+describe('running in the browser', () => {
+  const path = '/problems/valid-anagram/submissions'
+  const answers = (program: BrowserProgram) => casesOf(PROBLEMS.find((p) => p.slug === 'valid-anagram')!).map((c) => `${program.marker} 10 ${JSON.stringify(c.expected)}`).join('\n')
+
+  it('hands out the program first, and stores nothing until the output comes back', async () => {
+    const { client } = await newUser()
+    const attempt = { language: 'python', code: 'DOWN' } // would fail on the server
+    const { program } = (await client.post<{ program: BrowserProgram }>(path, { ...attempt, browser: 'prepare' })).body
+    expect(program.source).toContain('DOWN')
+    expect((await client.get<Page<SubmissionSummary>>('/submissions')).body.total).toBe(0)
+
+    const browser = { marker: program.marker, outcome: 'ok', stdout: answers(program), stderr: '', runtimeMs: 12 }
+    const done = await client.post<SubmitResult>(path, { ...attempt, browser })
+    expect(done.status).toBe(201)
+    expect(done.body.submission).toMatchObject({ verdict: 'Accepted', runtimeMs: 12, memoryKb: null })
+    expect(done.body.earned.map((a) => a.id)).toEqual(['first-solve'])
+  })
+
+  it('still checks the answers, and refuses malformed results', async () => {
+    const { client } = await newUser()
+    const attempt = { language: 'python', code: 'x' }
+    const marker = `@@${'0'.repeat(18)}`
+    const send = (browser: unknown, language = 'python') => client.post<SubmitResult>(path, { ...attempt, language, browser })
+    expect((await send({ marker, outcome: 'ok', stdout: `${marker} 1 "no"`, stderr: '', runtimeMs: 1 })).body.submission.verdict).toBe('Wrong Answer')
+    expect((await send({ marker, outcome: 'ok', stdout: '', stderr: '', runtimeMs: 1 })).body.submission.verdict).toBe('Runtime Error')
+    expect((await send({ marker: 'x', outcome: 'ok', stdout: '', stderr: '', runtimeMs: 1 })).status).toBe(400)
+    expect((await send({ marker, outcome: 'Accepted', stdout: '', stderr: '', runtimeMs: 1 })).status).toBe(400)
+    // Other languages always use the sandbox, whatever the request says.
+    expect((await send({ marker, outcome: 'ok', stdout: '', stderr: '', runtimeMs: 1 }, 'java')).body.submission.verdict).toBe('Accepted')
+  })
+
+  it('works for visitors', async () => {
+    const { body } = await new Client().post<{ program: BrowserProgram }>('/try/lesson/playground', { code: 'print(1)', input: '', browser: 'prepare' })
+    expect(body.program.timeLimitSec).toBeGreaterThan(5)
+  })
+})
+
 describe('learning', () => {
   it('shows topics and study plans with the user’s own progress', async () => {
     const { client } = await newUser()
@@ -483,6 +520,68 @@ describe('admin', () => {
   })
 })
 
+describe('help from an admin', () => {
+  it('shows who asked for a new password, and makes a link that works once', async () => {
+    const admin = await newUser()
+    await admin.client.post('/admin/claim', { code: ADMIN_SECRET })
+    const lost = await newUser()
+    await new Client().post('/auth/forgot-password', { email: lost.email })
+    const find = async () => (await admin.client.get<Page<AdminUser>>(`/admin/users?search=${lost.username}`)).body.items.find((u) => u.username === lost.username)!
+    await expect.poll(async () => (await find()).resetRequestedAt).not.toBeNull()
+    const { id } = await find()
+
+    expect((await lost.client.post(`/admin/users/${id}/reset-link`, {})).status).toBe(403)
+    expect((await admin.client.post('/admin/users/nope/reset-link', {})).status).toBe(404)
+    const link = await admin.client.post<{ url: string }>(`/admin/users/${id}/reset-link`, {})
+    expect(link.status).toBe(201)
+    const token = new URL(link.body.url).searchParams.get('token')
+    expect((await new Client().post('/auth/reset-password', { token, password: 'from the admin' })).status).toBe(200)
+    expect((await new Client().post('/auth/reset-password', { token, password: 'second time' })).status).toBe(400)
+    expect((await new Client().post('/auth/login', { email: lost.username, password: 'from the admin' })).status).toBe(200)
+    expect((await find()).resetRequestedAt).toBeNull()
+  })
+
+  it('shows where people stop', async () => {
+    const admin = await newUser()
+    await admin.client.post('/admin/claim', { code: ADMIN_SECRET })
+    const { client, username } = await newUser()
+    expect((await client.get('/admin/lessons')).status).toBe(403)
+    await client.get('/lessons/what-is-programming')
+    const first = async () => (await admin.client.get<AdminLessons>('/admin/lessons')).body.lessons[0]!
+    const before = await first()
+    expect(before.started).toBeGreaterThan(0)
+    await db.query(`update users set created_at = now() - interval '9 days' where username = $1`, [username])
+    for (const [table, column] of [['sessions', 'created_at'], ['lesson_progress', 'started_at']]) {
+      await db.query(`update ${table} set ${column} = now() - interval '9 days' where user_id = (select id from users where username = $1)`, [username])
+    }
+    const after = await first()
+    expect(after.stopped).toBe(before.stopped + 1)
+    expect(after.here).toBe(before.here)
+  })
+})
+
+describe('short menus', () => {
+  it('end after the basics, after solving problems, or when asked', async () => {
+    const { client } = await newUser()
+    const learning = async () => (await client.get<DashboardData>('/dashboard')).body.learning
+    expect(await learning()).toMatchObject({ settledIn: false, foundations: { completed: 0 } })
+    expect((await client.send<{ user: User }>('PATCH', '/auth/preferences', { showEverything: true })).body.user.showEverything).toBe(true)
+    expect((await client.get<{ user: User }>('/auth/me')).body.user.showEverything).toBe(true)
+    await db.query(`insert into user_progress (user_id, problem_id, status, attempts, solved_at)
+      select u.id, p.id, 'solved', 1, now() from problems p, users u where p.number <= 3 and u.id = (select user_id from sessions order by created_at desc limit 1)`)
+    expect((await learning()).settledIn).toBe(true)
+  })
+
+  it('the dashboard covers the last seven days', async () => {
+    const { client } = await newUser()
+    await submit(client, 'ok')
+    const { week } = (await client.get<DashboardData>('/dashboard')).body
+    expect(week).toHaveLength(7)
+    expect(week.at(-1)).toMatchObject({ minutes: 0, finished: 1 })
+    expect(week[0]!.date < week[6]!.date).toBe(true)
+  })
+})
+
 describe.skipIf(!python)('lessons', () => {
   const FIRST = 'what-is-programming'
   const GOOD = 'print("Hello, Bytepath!")\nprint("I am learning to code.")'
@@ -502,7 +601,8 @@ describe.skipIf(!python)('lessons', () => {
     expect(body.levels).toHaveLength(6)
     const lessons = body.levels[0]!.modules[0]!.lessons
     expect(lessons.map((l) => l.status)).toEqual(['available', 'locked', 'locked'])
-    expect(body.levels[1]!.modules[0]!.lessons).toEqual([])
+    expect(body.levels[1]!.modules[0]!.lessons.every((l) => l.status === 'locked')).toBe(true)
+    expect(body.levels[2]!.modules[0]!.lessons).toEqual([])
     expect(body.learning).toMatchObject({ completed: 0, next: { slug: FIRST, moduleCompleted: 0, progress: { checksCorrect: 0, checksTotal: 3, exerciseSolved: false } } })
 
     const locked = (await lesson(client, 'languages-and-syntax')).body

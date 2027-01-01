@@ -3,6 +3,8 @@ import { FOUNDATIONS_LESSONS } from './level0-foundations.ts'
 import { FOUNDATION_EXTENSIONS } from './level0-extensions.ts'
 import { scriptsToFunctions } from './level0-bridge.ts'
 import { COLLECTION_LESSONS } from './level0-collections.ts'
+import { ALGORITHM_LESSONS, BIG_O_LESSONS, DATA_STRUCTURE_LESSONS } from './level1-algorithms.ts'
+import { ARRAY_LESSONS, HASH_TABLE_LESSONS, STRING_LESSONS } from './level1-structures.ts'
 import type { LessonDefinition, LevelDefinition, ModuleDefinition } from './types.ts'
 
 const planned = (slug: string, title: string, summary: string, topics: string[]): ModuleDefinition => ({ slug, title, summary, topics, lessons: [] })
@@ -37,12 +39,12 @@ export const CURRICULUM: LevelDefinition[] = [
     title: 'Introduction to Data Structures and Algorithms',
     summary: 'How to measure an algorithm, and the first structures for storing data.',
     modules: [
-      planned('what-are-data-structures', 'What Are Data Structures?', 'Why the way data is organised matters.', ['Storing and organising information', 'Choosing a structure', 'Abstract data types']),
-      planned('introduction-to-algorithms', 'Introduction to Algorithms', 'Judging algorithms by the work they do.', ['Efficiency', 'Time and space complexity', 'Best, average and worst cases']),
-      planned('big-o-notation', 'Big O Notation', 'Describing how running time grows with input size.', ['O(1) to O(n!)', 'Analysing loops', 'Simplifying expressions', 'Space complexity']),
-      planned('arrays', 'Arrays', 'The most fundamental data structure.', ['Indexing', 'Traversal', 'Insertion and removal', 'Searching', 'Static and dynamic arrays']),
-      planned('strings', 'Strings', 'Working with text one character at a time.', ['Indexing and traversal', 'Reversing', 'Palindromes', 'Character frequency']),
-      planned('hash-tables', 'Hash Tables and Hash Maps', 'Constant-time lookup by key.', ['Hash functions', 'Collisions', 'Dictionaries and sets', 'Frequency counting']),
+      { slug: 'what-are-data-structures', title: 'What Are Data Structures?', summary: 'Why the way data is organised matters.', topics: ['Storing and organising information', 'Choosing a structure', 'Abstract data types'], lessons: DATA_STRUCTURE_LESSONS },
+      { slug: 'introduction-to-algorithms', title: 'Introduction to Algorithms', summary: 'Judging algorithms by the work they do.', topics: ['Efficiency', 'Time and space complexity', 'Best, average and worst cases'], lessons: ALGORITHM_LESSONS },
+      { slug: 'big-o-notation', title: 'Big O Notation', summary: 'Describing how running time grows with input size.', topics: ['O(1), O(log n), O(n) and O(n²)', 'Analysing loops', 'Simplifying expressions', 'Space complexity'], lessons: BIG_O_LESSONS },
+      { slug: 'arrays', title: 'Arrays', summary: 'The most fundamental data structure.', topics: ['Indexing', 'Traversal', 'Insertion and removal', 'Searching', 'Static and dynamic arrays'], lessons: ARRAY_LESSONS },
+      { slug: 'strings', title: 'Strings', summary: 'Working with text one character at a time.', topics: ['Indexing and traversal', 'Reversing', 'Palindromes', 'Character frequency'], lessons: STRING_LESSONS },
+      { slug: 'hash-tables', title: 'Hash Tables and Hash Maps', summary: 'Constant-time lookup by key.', topics: ['Hash functions', 'Collisions', 'Dictionaries and sets', 'Frequency counting'], lessons: HASH_TABLE_LESSONS },
     ],
   },
   {

@@ -54,7 +54,7 @@ export interface SubmissionFilters {
   pageSize: number
 }
 
-export function createSubmissionService(db: Db, problems: ProblemService, executor: Executor, achievements: AchievementService, exclusively: UserLock = createUserLock()) {
+export function createSubmissionService(db: Db, problems: ProblemService, sandbox: Executor, achievements: AchievementService, exclusively: UserLock = createUserLock()) {
 
   /** Stores the attempt and everything derived from it, all or nothing. */
   async function record(userId: string, problemId: number, language: Language, code: string, result: RunResult, timeZone: string) {
@@ -167,13 +167,13 @@ export function createSubmissionService(db: Db, problems: ProblemService, execut
     list,
 
     /** Sample cases only; nothing is stored. */
-    run: (userId: string, slug: string, language: Language, code: string): Promise<RunResult> =>
+    run: (userId: string, slug: string, language: Language, code: string, executor = sandbox): Promise<RunResult> =>
       exclusively(userId, async () => {
         const problem = await problems.forJudging(slug, true)
         return judge(executor, problem, problem.cases, language, code)
       }),
 
-    submit: (userId: string, slug: string, language: Language, code: string, timeZone: string): Promise<SubmitResult> =>
+    submit: (userId: string, slug: string, language: Language, code: string, timeZone: string, executor = sandbox): Promise<SubmitResult> =>
       exclusively(userId, async () => {
         const problem = await problems.forJudging(slug, false)
         const result = await judge(executor, problem, problem.cases, language, code)

@@ -44,6 +44,7 @@ def _bp_main(ListNode=ListNode, TreeNode=TreeNode):
     import sys, json, time
     from collections import deque
     tok = iter(sys.stdin.read().split())
+    made = []  # every node, so long chains can be taken apart afterwards
     def _read(t):
         if t == "int": return int(next(tok))
         if t == "bool": return next(tok) == "1"
@@ -51,11 +52,12 @@ def _bp_main(ListNode=ListNode, TreeNode=TreeNode):
         if t == "ListNode":
             head = tail = ListNode()
             for _ in range(int(next(tok))):
-                tail.next = ListNode(int(next(tok))); tail = tail.next
+                tail.next = ListNode(int(next(tok))); tail = tail.next; made.append(tail)
             return head.next
         if t == "TreeNode":
             raw = [next(tok) for _ in range(int(next(tok)))]
             vals = [None if v == "n" else TreeNode(int(v)) for v in raw]
+            made.extend(v for v in vals if v is not None)
             if not vals: return None
             i = 1; q = deque([vals[0]])
             while q and i < len(vals):
@@ -70,14 +72,14 @@ def _bp_main(ListNode=ListNode, TreeNode=TreeNode):
     def out(v):
         if isinstance(v, ListNode):
             r = []
-            while v is not None and len(r) < 100001: r.append(v.val); v = v.next
+            while v is not None and len(r) < 100001: r.append(v.val); made.append(v); v = v.next
             return r
         if isinstance(v, TreeNode):
             r = []; q = deque([v])
             while q and len(r) < 200001:
                 n = q.popleft()
                 if n is None: r.append(None)
-                else: r.append(n.val); q.append(n.left); q.append(n.right)
+                else: r.append(n.val); made.append(n); q.append(n.left); q.append(n.right)
             while r and r[-1] is None: r.pop()
             return r
         return v
@@ -95,6 +97,11 @@ def _bp_main(ListNode=ListNode, TreeNode=TreeNode):
         took = (time.perf_counter_ns() - start) // 1000
         text = json.dumps(out(result), separators=(",", ":"), default=other)
         sys.stdout.write("\\n${marker} %d %s\\n" % (took, text)); sys.stdout.flush()
+        # Freeing a long chain from its head nests one call per node, which a browser's stack can't hold.
+        for node in made:
+            if isinstance(node, ListNode): node.next = None
+            else: node.left = node.right = None
+        made.clear()
 
 _bp_main()
 `

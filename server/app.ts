@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url'
 import express, { type Express } from 'express'
 import helmet from 'helmet'
 import type { Health } from '../shared/types.ts'
-import { config } from './config.ts'
+import { config, isProduction } from './config.ts'
 import type { Db } from './db/client.ts'
 import type { Executor } from './execution/types.ts'
 import type { SendMail } from './lib/mailer.ts'
@@ -36,10 +36,12 @@ export interface Dependencies {
   /** False when accounts are lost on restart. */
   permanent?: boolean
   adminSecret?: string
+  /** False when reset emails can't be delivered, so requests go to an admin instead. */
+  canEmail?: boolean
 }
 
-export function createApp({ db, executor, sendMail, permanent = true, adminSecret = config.ADMIN_SECRET }: Dependencies): Express {
-  const auth = createAuthService(db, sendMail, config.APP_URL)
+export function createApp({ db, executor, sendMail, permanent = true, adminSecret = config.ADMIN_SECRET, canEmail = !!config.SMTP_URL || !isProduction }: Dependencies): Express {
+  const auth = createAuthService(db, sendMail, config.APP_URL, canEmail)
   const problems = createProblemService(db)
   const achievements = createAchievementService(db)
   const lock = createUserLock()
@@ -74,9 +76,9 @@ export function createApp({ db, executor, sendMail, permanent = true, adminSecre
 
   app.get('/api/health', async (_req, res) => {
     await db.query('select 1')
-    res.json({ ok: true, executor: executor.name, database: permanent ? 'permanent' : 'temporary' } satisfies Health)
+    res.json({ ok: true, executor: executor.name, database: permanent ? 'permanent' : 'temporary', email: canEmail } satisfies Health)
   })
-  app.use('/api', sameOrigin, express.json({ limit: '250kb' }))
+  app.use('/api', sameOrigin, express.json({ limit: '1mb' }))
   app.use('/api', (_req, res, next) => {
     res.set('Cache-Control', 'no-store')
     next()
@@ -90,6 +92,7 @@ export function createApp({ db, executor, sendMail, permanent = true, adminSecre
   // In production one process serves both; in development Vite serves the client.
   if (existsSync(CLIENT_DIR)) {
     app.use('/assets', express.static(`${CLIENT_DIR}/assets`, { immutable: true, maxAge: '1y', fallthrough: false }))
+    app.use('/pyodide', express.static(`${CLIENT_DIR}/pyodide`, { immutable: true, maxAge: '1y', fallthrough: false }))
     app.use(express.static(CLIENT_DIR))
     app.get('/*path', (_req, res) => res.sendFile('index.html', { root: CLIENT_DIR }))
   }

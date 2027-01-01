@@ -49,8 +49,10 @@ function AuthShell({ title, intro, footer, aside, children }: { title: string; i
 }
 
 /** Says so plainly when the site has nowhere permanent to keep accounts. */
+const useHealth = () => useQuery({ queryKey: ['health'], queryFn: () => api<Health>('/health'), staleTime: Infinity })
+
 function TemporaryAccountsNotice() {
-  const { data } = useQuery({ queryKey: ['health'], queryFn: () => api<Health>('/health'), staleTime: Infinity })
+  const { data } = useHealth()
   if (data?.database !== 'temporary') return null
   return (
     <p role="status" className="mb-5 rounded-md border border-medium/50 bg-medium/10 px-3 py-2.5 text-sm">
@@ -141,11 +143,22 @@ export function LoginPage() {
 }
 
 export function ForgotPasswordPage() {
+  // Without email, the request goes to an admin, who sends the link by hand.
+  const byHand = useHealth().data?.email === false
   const [sentTo, setSentTo] = useState<string | null>(null)
   const form = useForm({ email: '' }, async ({ email }) => {
     await api('/auth/forgot-password', { method: 'POST', body: { email } })
     setSentTo(email)
   })
+  if (sentTo && byHand) {
+    return (
+      <AuthShell title="Request sent" intro={<>If an account exists for {sentTo}, the site owner can now see that you need a new password. They’ll send a link to that address, so it may take a while.</>}>
+        <ButtonLink to="/login" size="lg" className="w-full">
+          Back to login
+        </ButtonLink>
+      </AuthShell>
+    )
+  }
   if (sentTo) {
     return (
       <AuthShell title="Check your email" intro={<>If an account exists for {sentTo}, we’ve sent it a link to choose a new password. The link expires in an hour.</>}>
@@ -158,14 +171,14 @@ export function ForgotPasswordPage() {
   return (
     <AuthShell
       title="Reset your password"
-      intro="Enter your email and we’ll send you a link to choose a new one."
+      intro={byHand ? 'Enter your email. This site sends reset links by hand, so the site owner will get your request and email you a link.' : 'Enter your email and we’ll send you a link to choose a new one.'}
       footer={
         <Link to="/login" className={LINK}>
           Back to login
         </Link>
       }
     >
-      <AuthForm onSubmit={form.submit} error={form.formError} submitting={form.submitting} label="Send reset link">
+      <AuthForm onSubmit={form.submit} error={form.formError} submitting={form.submitting} label={byHand ? 'Ask for a reset link' : 'Send reset link'}>
         <TextField label="Email" type="email" autoComplete="email" autoFocus {...form.field('email')} />
       </AuthForm>
     </AuthShell>

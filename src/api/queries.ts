@@ -13,6 +13,7 @@ import type {
   TopicSummary,
 } from '../../shared/types'
 import { api, query } from './client'
+import { runCode } from './run'
 
 export const useDashboard = () =>
   useQuery({ queryKey: ['dashboard'], queryFn: ({ signal }) => api<DashboardData>('/dashboard', { signal }) })
@@ -61,10 +62,10 @@ interface Attempt {
 }
 
 export const useRunCode = (slug: string) =>
-  useMutation({ mutationFn: (body: Attempt) => api<RunResult>(`/problems/${slug}/run`, { method: 'POST', body }) })
+  useMutation({ mutationFn: (body: Attempt) => runCode<RunResult>(`/problems/${slug}/run`, body) })
 
 export const useTryCode = () =>
-  useMutation({ mutationFn: (body: Attempt) => api<RunResult>('/try/run', { method: 'POST', body }) })
+  useMutation({ mutationFn: (body: Attempt) => runCode<RunResult>('/try/run', body) })
 
 export const useDraft = (slug: string, language: Language) =>
   useQuery({
@@ -99,7 +100,7 @@ const PROGRESS_KEYS = [
 export function useSubmitCode(slug: string) {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: (body: Attempt) => api<SubmitResult>(`/problems/${slug}/submissions`, { method: 'POST', body }),
+    mutationFn: (body: Attempt) => runCode<SubmitResult>(`/problems/${slug}/submissions`, body),
     onSuccess: ({ submission }) => {
       client.setQueryData(['submission', submission.id], submission)
       for (const key of PROGRESS_KEYS) {

@@ -6,3 +6,7 @@ api/_bundle.js
 !.env.example
 .data/
 *.log
+
+.vercel
+# Copied from node_modules by vite.config.ts
+public/pyodide/

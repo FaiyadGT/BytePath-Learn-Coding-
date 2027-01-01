@@ -21,7 +21,7 @@ import { useUser } from '../hooks/useAuth'
 import { useDebounced, useMediaQuery, useStored, useTitle } from '../hooks/useBrowser'
 import { drafts, LANGUAGE_KEY, parseLanguage } from '../lib/drafts'
 import { formatCode } from '../lib/format-code'
-import { errorLine } from '../lib/recovery'
+import { lineToMark } from '../lib/recovery'
 
 export default function ProblemPage() {
   const { slug = '' } = useParams()
@@ -149,10 +149,10 @@ function Workspace({ problem }: { problem: ProblemDetail }) {
     if (pending) return
     setResultTab('result')
     setMobileView('code')
-    setOutcome({ kind: 'pending', action })
+    setOutcome({ kind: 'pending', action, language })
     setMarked(null)
-    const mark = (message: string | null) => {
-      const line = language === 'python' ? errorLine(message) : null
+    const mark = (result: Parameters<typeof lineToMark>[0]) => {
+      const line = language === 'python' ? lineToMark(result, code) : null
       // Typing during the run may have moved the line.
       if (line !== null && latest.current.code === code) setMarked({ line, language })
     }
@@ -160,12 +160,12 @@ function Workspace({ problem }: { problem: ProblemDetail }) {
       const attempt = { language, code }
       if (action === 'run') {
         const result = await run.mutateAsync(attempt)
-        setOutcome({ kind: 'run', result, language })
-        mark(result.errorMessage)
+        setOutcome({ kind: 'run', result, language, code })
+        mark(result)
       } else {
         const { submission, earned } = await submit.mutateAsync(attempt)
         setOutcome({ kind: 'submit', submission })
-        mark(submission.errorMessage)
+        mark(submission)
         for (const a of earned) toast(`Achievement earned: ${a.title}`)
       }
     } catch (error) {

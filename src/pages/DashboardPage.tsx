@@ -1,16 +1,21 @@
 import { Award, BookOpenCheck, CheckCircle2, Flame, UserPlus } from 'lucide-react'
-import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { type ActivityItem, type CoreStats, type DashboardData, LANGUAGE_LABELS } from '../../shared/types'
+import { errorMessage } from '../api/client'
 import { useDashboard } from '../api/queries'
+import { WarmUpCard } from '../components/dashboard/WarmUpCard'
+import { WeekCard } from '../components/dashboard/WeekCard'
+import { Reveal } from '../components/demo/Reveal'
 import { finishedLessonToday, PathCard, TodayCard } from '../components/learn/BeginnerDashboard'
 import { DifficultyBreakdown, SolvedLine, StatStrip } from '../components/stats/Progress'
 import { DifficultyBadge, StatusIcon, VerdictLabel } from '../components/ui/Badges'
 import { ButtonLink } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
 import { EmptyState, ErrorState, Skeleton } from '../components/ui/States'
+import { useToast } from '../components/ui/Toast'
 import { useUser } from '../hooks/useAuth'
-import { storage, useTitle } from '../hooks/useBrowser'
+import { useTitle } from '../hooks/useBrowser'
+import { useShowEverything } from '../hooks/useMenus'
 import { ContinueCard } from './LearnPage'
 import { formatPercent, plural, timeAgo } from '../lib/format'
 
@@ -25,24 +30,21 @@ function streakMessage(s: CoreStats): string {
   return s.activeToday ? 'You’ve already kept your streak going today.' : 'Solve a problem today to keep your streak.'
 }
 
-/** Problems solved before the dashboard switches from lessons to practice. */
-const SETTLED_IN = 3
-
 const ROW = 'flex items-center justify-between gap-4 px-5 py-3 transition-colors hover:bg-raised focus-visible:-outline-offset-2'
 
 export default function DashboardPage() {
   useTitle('Dashboard')
   const user = useUser()
   const { data, isPending, error, refetch } = useDashboard()
-  const fullKey = `bytepath:full-dashboard:${user.id}`
-  const [full, setFull] = useState(() => storage.get(fullKey) === 'yes')
+  const showEverything = useShowEverything()
+  const toast = useToast()
 
   if (isPending) return <DashboardSkeleton />
   if (error) return <ErrorState error={error} onRetry={() => void refetch()} />
-  const { stats, daily, dueReviews, recommended, recentSubmissions, activity, learning } = data
+  const { stats, daily, dueReviews, recommended, recentSubmissions, activity, learning, week } = data
 
   // Streaks and acceptance rates mean little before someone has found their feet.
-  if (!full && learning.next && stats.solved < SETTLED_IN) {
+  if (!user.showEverything && learning.next && !learning.settledIn) {
     return (
       <div className="space-y-6">
         <div>
@@ -57,18 +59,21 @@ export default function DashboardPage() {
                 : 'Welcome. Start here, and don’t worry about the rest of the site yet.'}
           </p>
         </div>
-        <TodayCard next={learning.next} first={!learning.completed} />
+        <Reveal>
+          <TodayCard next={learning.next} first={!learning.completed} />
+        </Reveal>
+        <Reveal delay={80} className="grid gap-6 lg:grid-cols-2">
+          <WarmUpCard lessonsDone={learning.completed} experienced={false} />
+          <WeekCard week={week} />
+        </Reveal>
         <DueReviews problems={dueReviews} />
-        <div className="grid items-start gap-6 lg:grid-cols-2">
+        <Reveal className="grid items-start gap-6 lg:grid-cols-2">
           <PathCard
             learning={learning}
-            onShowAll={() => {
-              storage.set(fullKey, 'yes')
-              setFull(true)
-            }}
+            onShowAll={() => void showEverything(true).catch((e: unknown) => toast(errorMessage(e), 'error'))}
           />
           <ActivityCard activity={activity} />
-        </div>
+        </Reveal>
       </div>
     )
   }
@@ -83,16 +88,23 @@ export default function DashboardPage() {
           <p className="mt-1 text-ink-3">{streakMessage(stats)}</p>
         </div>
         <div className="flex items-center gap-2.5" title={`Longest streak: ${plural(stats.longestStreak, 'day')}`}>
-          <Flame size={20} className={stats.activeToday ? 'text-accent' : 'text-ink-3'} aria-hidden />
+          <Flame size={20} className={stats.activeToday ? 'animate-pop text-accent' : 'text-ink-3'} aria-hidden />
           <span className="font-semibold">{plural(stats.currentStreak, 'day')} streak</span>
         </div>
       </div>
 
-      <ContinueCard learning={learning} compact />
+      <Reveal>
+        <ContinueCard learning={learning} compact />
+      </Reveal>
+
+      <Reveal delay={80} className="grid gap-6 lg:grid-cols-2">
+        <WarmUpCard lessonsDone={learning.completed} experienced />
+        <WeekCard week={week} />
+      </Reveal>
 
       <DueReviews problems={dueReviews} />
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <Reveal className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <Card className="flex flex-col [&>div]:flex [&>div]:flex-1 [&>div]:flex-col">
           <p className="text-sm text-ink-3">Daily challenge</p>
           <h2 className="mt-3 font-display text-2xl font-semibold tracking-tight">{daily.title}</h2>
@@ -116,12 +128,12 @@ export default function DashboardPage() {
           <SolvedLine solved={stats.solved} total={stats.totalProblems} label="All problems solved" />
           <DifficultyBreakdown rows={stats.breakdown} />
         </Card>
-      </div>
+      </Reveal>
 
       <StatStrip
         items={[
           { label: 'Problems solved', value: stats.solved },
-          { label: 'Submissions', value: stats.submissions.toLocaleString('en') },
+          { label: 'Submissions', value: stats.submissions },
           { label: 'Acceptance rate', value: formatPercent(stats.acceptanceRate) },
           { label: 'Longest streak', value: plural(stats.longestStreak, 'day') },
         ]}

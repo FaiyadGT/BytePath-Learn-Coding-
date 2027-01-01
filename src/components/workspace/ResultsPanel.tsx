@@ -1,20 +1,21 @@
 import clsx from 'clsx'
-import { Check, Loader2, Minus, X } from 'lucide-react'
+import { Check, Minus, X } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import type { CaseStatus, Language, ProblemDetail, RunResult, SubmissionDetail } from '../../../shared/types'
 import { errorMessage } from '../../api/client'
 import { formatMemory, formatRuntime } from '../../lib/format'
 import { recover } from '../../lib/recovery'
-import { RecoveryCard } from '../learn/RecoveryCard'
+import { RawError, RecoveryCard } from '../learn/RecoveryCard'
 import { ButtonLink } from '../ui/Button'
 import { VerdictLabel } from '../ui/Badges'
 import { TabPanel, Tabs } from '../ui/Tabs'
 import { CaseView, InputBlock, ValueBlock } from './CaseView'
+import { RunningNote } from './RunningNote'
 
 export type Outcome =
   | { kind: 'idle' }
-  | { kind: 'pending'; action: 'run' | 'submit' }
-  | { kind: 'run'; result: RunResult; language: Language }
+  | { kind: 'pending'; action: 'run' | 'submit'; language: Language }
+  | { kind: 'run'; result: RunResult; language: Language; code: string }
   | { kind: 'submit'; submission: SubmissionDetail }
   | { kind: 'error'; error: unknown }
 
@@ -66,18 +67,18 @@ export const ErrorOutput = ({ children }: { children: string }) => (
   </pre>
 )
 
-function RunView({ result, language, coached }: { result: RunResult; language: Language; coached: boolean }) {
+function RunView({ result, language, code, coached }: { result: RunResult; language: Language; code: string; coached: boolean }) {
   // Open on the case that needs attention.
   const [active, setActive] = useState(() => Math.max(0, result.cases.findIndex((c) => c.status !== 'passed')))
-  const recovery = coached ? recover({ ...result, failed: result.cases.find((c) => c.status === 'failed') ?? null, answer: 'return' }, language) : null
+  const recovery = coached ? recover({ ...result, failed: result.cases.find((c) => c.status === 'failed') ?? null, answer: 'return', code }, language) : null
   const compiled = result.verdict !== 'Compilation Error'
   return (
     <div className="space-y-4">
       <Summary result={result}>
         <VerdictLabel verdict={result.verdict} className="!text-lg" />
       </Summary>
-      {result.errorMessage && <ErrorOutput>{result.errorMessage}</ErrorOutput>}
-      {recovery && <RecoveryCard recovery={recovery} collapsed />}
+      {recovery && <RecoveryCard recovery={recovery} />}
+      {result.errorMessage && (recovery && language === 'python' ? <RawError message={result.errorMessage} /> : <ErrorOutput>{result.errorMessage}</ErrorOutput>)}
       {compiled && (
         <>
           <CasePicker count={result.cases.length} active={active} onPick={setActive} status={(i) => result.cases[i]!.status} />
@@ -90,14 +91,14 @@ function RunView({ result, language, coached }: { result: RunResult; language: L
 
 function SubmitView({ submission, next, coached }: { submission: SubmissionDetail; next: string | null; coached: boolean }) {
   const { failedCase, errorMessage: message, verdict } = submission
-  const recovery = coached ? recover({ verdict, errorMessage: message, failed: failedCase, answer: 'return' }, submission.language) : null
+  const recovery = coached ? recover({ verdict, errorMessage: message, failed: failedCase, answer: 'return', code: submission.code }, submission.language) : null
   return (
     <div className="space-y-4">
       <Summary result={submission}>
         <VerdictLabel verdict={verdict} className="!text-lg" />
       </Summary>
-      {message && <ErrorOutput>{message}</ErrorOutput>}
-      {recovery && <RecoveryCard recovery={recovery} collapsed />}
+      {recovery && <RecoveryCard recovery={recovery} />}
+      {message && (recovery && submission.language === 'python' ? <RawError message={message} /> : <ErrorOutput>{message}</ErrorOutput>)}
       {verdict === 'Accepted' && (
         <div className="rounded-md border border-line bg-raised px-3 py-2.5 text-sm text-ink-2">
           <p className="font-medium text-ink">Quick review</p>
@@ -174,10 +175,7 @@ export function ResultsPanel({
               </p>
             )}
             {outcome.kind === 'pending' && (
-              <p className="flex items-center gap-2 text-ink-2">
-                <Loader2 size={16} className="animate-spin" aria-hidden />
-                {outcome.action === 'run' ? 'Running the sample cases…' : `Checking all ${problem.totalCases} cases…`}
-              </p>
+              <RunningNote language={outcome.language}>{outcome.action === 'run' ? 'Running the sample cases…' : `Checking all ${problem.totalCases} cases…`}</RunningNote>
             )}
             {outcome.kind === 'error' && (
               <div role="alert">
@@ -185,7 +183,7 @@ export function ResultsPanel({
                 <p className="mt-1 max-w-prose text-ink-2">{errorMessage(outcome.error)}</p>
               </div>
             )}
-            {outcome.kind === 'run' && <RunView result={outcome.result} language={outcome.language} coached={coached} />}
+            {outcome.kind === 'run' && <RunView result={outcome.result} language={outcome.language} code={outcome.code} coached={coached} />}
             {outcome.kind === 'submit' && <SubmitView submission={outcome.submission} next={problem.next} coached={coached} />}
           </div>
         )}

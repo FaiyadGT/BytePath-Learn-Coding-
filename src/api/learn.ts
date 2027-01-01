@@ -4,6 +4,7 @@ import { useAuth } from '../hooks/useAuth'
 import { storage } from '../hooks/useBrowser'
 import { guestLesson, lessonDraftKey, withGuestProgress } from '../lib/guest-lesson'
 import { api } from './client'
+import { runCode } from './run'
 
 const path = encodeURIComponent
 
@@ -70,12 +71,12 @@ export function useAnswerCheck(slug: string) {
 
 export function useRunExercise(slug: string) {
   const { base } = useLessonPath(slug)
-  return useMutation({ mutationFn: (code: string) => api<RunResult>(`${base}/exercise/run`, { method: 'POST', body: { code } }) })
+  return useMutation({ mutationFn: (code: string) => runCode<RunResult>(`${base}/exercise/run`, { code }) })
 }
 
 export function usePlayground(slug: string) {
   const { base } = useLessonPath(slug)
-  return useMutation({ mutationFn: (body: { code: string; input: string }) => api<PlaygroundResult>(`${base}/playground`, { method: 'POST', body }) })
+  return useMutation({ mutationFn: (body: { code: string; input: string }) => runCode<PlaygroundResult>(`${base}/playground`, body) })
 }
 
 export function useSubmitExercise(slug: string) {
@@ -83,7 +84,7 @@ export function useSubmitExercise(slug: string) {
   const { guest, base } = useLessonPath(slug)
   const refresh = useRefresh(slug)
   return useMutation({
-    mutationFn: (code: string) => api<ExerciseSubmitResult | GuestSubmitResult>(`${base}/exercise/submit`, { method: 'POST', body: { code } }),
+    mutationFn: (code: string) => runCode<ExerciseSubmitResult | GuestSubmitResult>(`${base}/exercise/submit`, { code }),
     onSuccess: (data, code) => {
       if (guest || !('progress' in data)) {
         const { solution } = data
@@ -123,7 +124,7 @@ export async function importGuestLesson(userId: string): Promise<'saved' | 'part
       const answer = saved.checks[id]?.answer
       if (answer !== undefined) await api(`/lessons/${path(slug)}/checks/${path(id)}`, { method: 'POST', body: { answer } })
     }
-    if (saved.solved) await api(`/lessons/${path(slug)}/exercise/submit`, { method: 'POST', body: { code: saved.solved.code } })
+    if (saved.solved) await runCode(`/lessons/${path(slug)}/exercise/submit`, { code: saved.solved.code })
     return 'saved'
   } catch {
     return 'partly'

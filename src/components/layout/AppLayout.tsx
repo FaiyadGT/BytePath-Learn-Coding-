@@ -1,14 +1,18 @@
 import clsx from 'clsx'
 import { BarChart3, Dumbbell, GraduationCap, LayoutDashboard, ListChecks } from 'lucide-react'
 import { Link, Outlet, useLocation } from 'react-router-dom'
+import { useShortMenus } from '../../hooks/useMenus'
 import { InterviewBar } from '../interview/InterviewBar'
 import { Logo } from './Logo'
 import { QuickSwitcher } from './QuickSwitcher'
 import { UserMenu } from './UserMenu'
 
-const NAV = [
-  { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, also: [] },
+const START = [
+  { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, also: [] as string[] },
   { to: '/learn', label: 'Learn', icon: GraduationCap, also: [] },
+]
+const NAV = [
+  ...START,
   // Topics, study plans and mock interviews live under Practice.
   { to: '/practice', label: 'Practice', icon: Dumbbell, also: ['/topics', '/study-plans', '/interviews'] },
   { to: '/problems', label: 'Problems', icon: ListChecks, also: [] },
@@ -17,6 +21,7 @@ const NAV = [
 
 export function AppLayout() {
   const { pathname } = useLocation()
+  const nav = useShortMenus() ? START : NAV
   const within = (path: string) => pathname === path || pathname.startsWith(`${path}/`)
   const active = (item: (typeof NAV)[number]) => within(item.to) || item.also.some(within)
   return (
@@ -28,7 +33,7 @@ export function AppLayout() {
         <div className="mx-auto flex h-14 max-w-6xl items-center gap-5 px-4 md:gap-8 sm:px-6">
           <Logo />
           <nav aria-label="Main" className="hidden h-full items-stretch sm:flex md:gap-1">
-            {NAV.map((item) => (
+            {nav.map((item) => (
               <Link
                 key={item.to}
                 to={item.to}
@@ -55,8 +60,8 @@ export function AppLayout() {
       </main>
 
       {/* Thumb-reachable navigation on phones. */}
-      <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-line bg-panel pb-[env(safe-area-inset-bottom)] sm:hidden">
-        {NAV.map((item) => (
+      <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 grid auto-cols-fr grid-flow-col border-t border-line bg-panel pb-[env(safe-area-inset-bottom)] sm:hidden">
+        {nav.map((item) => (
           <Link
             key={item.to}
             to={item.to}

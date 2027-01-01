@@ -1,6 +1,6 @@
 import { type RequestHandler, Router } from 'express'
 import { z } from 'zod'
-import { ApiError } from '../lib/errors.ts'
+import { ApiError, notFound } from '../lib/errors.ts'
 import { authLimit } from '../middleware/rate-limit.ts'
 import { currentUser, requireUser } from '../middleware/session.ts'
 import type { AdminService } from '../services/admin.ts'
@@ -34,6 +34,14 @@ export function adminRoutes(auth: AuthService, admin: AdminService): Router {
   })
   router.get('/users', async (req, res) => {
     res.json(await admin.users(usersQuery.parse(req.query)))
+  })
+  router.get('/lessons', async (_req, res) => {
+    res.json(await admin.lessons())
+  })
+  router.post('/users/:id/reset-link', async (req, res) => {
+    const id = z.uuid().safeParse(req.params.id)
+    if (!id.success) throw notFound('Account')
+    res.status(201).json(await auth.resetLinkFor(id.data))
   })
   return router
 }

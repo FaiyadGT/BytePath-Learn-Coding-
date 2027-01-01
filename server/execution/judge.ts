@@ -1,5 +1,5 @@
-import { randomBytes } from 'node:crypto'
 import type { CaseResult, Language, NamedValue, RunResult, Verdict } from '../../shared/types.ts'
+import { newMarker } from './browser.ts'
 import { type Comparator, matches } from './compare.ts'
 import { buildProgram, JAVA_IMPORTS } from './drivers.ts'
 import type { Signature } from './starter.ts'
@@ -94,12 +94,13 @@ export function cleanError(text: string, language: Language, lineOffset: number,
 
 export async function judge(
   executor: Executor,
-  problem: JudgeProblem,
+  { timeLimitSec, ...rest }: JudgeProblem,
   cases: JudgeCase[],
   language: Language,
   code: string,
 ): Promise<RunResult> {
-  const marker = '@@' + randomBytes(9).toString('hex')
+  const problem = { ...rest, timeLimitSec: timeLimitSec * (executor.slowdown ?? 1) }
+  const marker = executor.marker ?? newMarker()
   const program = buildProgram(language, code, problem.signature, marker)
   const execution = await executor.execute({
     language,

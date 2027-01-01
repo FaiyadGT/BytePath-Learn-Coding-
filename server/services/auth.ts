@@ -1,11 +1,13 @@
 import type { User } from '../../shared/types.ts'
 import type { Db, Queryable } from '../db/client.ts'
 import { hashPassword, hashToken, newToken, verifyPassword } from '../lib/crypto.ts'
-import { ApiError } from '../lib/errors.ts'
+import { ApiError, notFound } from '../lib/errors.ts'
 import type { SendMail } from '../lib/mailer.ts'
 
 export const SESSION_DAYS = 30
 const RESET_MINUTES = 60
+/** A link passed on by an admin may take a while to be read. */
+const ADMIN_RESET_MINUTES = 24 * 60
 
 interface UserRow {
   id: string
@@ -15,9 +17,10 @@ interface UserRow {
   bio: string
   profile_public: boolean
   is_admin: boolean
+  show_everything: boolean
   created_at: Date
 }
-const USER_COLUMNS = 'u.id, u.username, u.email, u.display_name, u.bio, u.profile_public, u.is_admin, u.created_at'
+const USER_COLUMNS = 'u.id, u.username, u.email, u.display_name, u.bio, u.profile_public, u.is_admin, u.show_everything, u.created_at'
 
 const toUser = (r: UserRow): User => ({
   id: r.id,
@@ -27,10 +30,11 @@ const toUser = (r: UserRow): User => ({
   bio: r.bio,
   profilePublic: r.profile_public,
   isAdmin: r.is_admin,
+  showEverything: r.show_everything,
   createdAt: r.created_at.toISOString(),
 })
 
-export function createAuthService(db: Db, sendMail: SendMail, appUrl: string) {
+export function createAuthService(db: Db, sendMail: SendMail, appUrl: string, canEmail = true) {
   // Checked when the email is unknown, so response time doesn't reveal who has an account.
   const decoyHash = hashPassword(newToken())
 
@@ -43,6 +47,16 @@ export function createAuthService(db: Db, sendMail: SendMail, appUrl: string) {
       SESSION_DAYS,
     ])
     return token
+  }
+
+  /** Replaces any earlier link, so only the newest one works. */
+  async function createResetLink(userId: string, minutes: number): Promise<string> {
+    const token = newToken()
+    await db.transaction(async (tx) => {
+      await tx.query('delete from password_resets where user_id = $1', [userId])
+      await tx.query(`insert into password_resets (token_hash, user_id, expires_at) values ($1, $2, now() + make_interval(mins => $3))`, [hashToken(token), userId, minutes])
+    })
+    return `${appUrl}/reset-password?token=${token}`
   }
 
   async function passwordMatches(userId: string, password: string) {
@@ -97,26 +111,28 @@ export function createAuthService(db: Db, sendMail: SendMail, appUrl: string) {
       return row ? toUser(row) : null
     },
 
-    /** Behaves the same whether or not the account exists. */
+    /** Behaves the same whether or not the account exists. Without email, the request waits for an admin. */
     async requestPasswordReset(email: string) {
       const [user] = await db.query<{ id: string; email: string; username: string }>(
         'select id, email, username from users where lower(email) = lower($1)',
         [email],
       )
       if (!user) return
-      const token = newToken()
-      await db.transaction(async (tx) => {
-        await tx.query('delete from password_resets where user_id = $1', [user.id])
-        await tx.query(
-          `insert into password_resets (token_hash, user_id, expires_at) values ($1, $2, now() + make_interval(mins => $3))`,
-          [hashToken(token), user.id, RESET_MINUTES],
-        )
-      })
+      await db.query('update users set reset_requested_at = now() where id = $1', [user.id])
+      if (!canEmail) return
+      const link = await createResetLink(user.id, RESET_MINUTES)
       await sendMail({
         to: user.email,
         subject: 'Reset your Bytepath password',
-        text: `Hi ${user.username},\n\nUse this link to choose a new password. It works once and expires in ${RESET_MINUTES} minutes.\n\n${appUrl}/reset-password?token=${token}\n\nIf you didn't ask for this, you can ignore this email.`,
+        text: `Hi ${user.username},\n\nUse this link to choose a new password. It works once and expires in ${RESET_MINUTES} minutes.\n\n${link}\n\nIf you didn't ask for this, you can ignore this email.`,
       })
+    },
+
+    /** For an admin to pass on, when email isn't an option. */
+    async resetLinkFor(userId: string): Promise<{ url: string; hours: number }> {
+      const [user] = await db.query('select id from users where id = $1', [userId])
+      if (!user) throw notFound('Account')
+      return { url: await createResetLink(userId, ADMIN_RESET_MINUTES), hours: ADMIN_RESET_MINUTES / 60 }
     },
 
     /** Also signs the account out everywhere, in case someone else had access. */
@@ -128,7 +144,7 @@ export function createAuthService(db: Db, sendMail: SendMail, appUrl: string) {
           [hashToken(token)],
         )
         if (!reset) throw new ApiError(400, 'invalid_token', 'This reset link is invalid or has expired. Request a new one.')
-        await tx.query('update users set password_hash = $2 where id = $1', [reset.user_id, passwordHash])
+        await tx.query('update users set password_hash = $2, reset_requested_at = null where id = $1', [reset.user_id, passwordHash])
         await tx.query('delete from sessions where user_id = $1', [reset.user_id])
       })
     },
@@ -150,6 +166,11 @@ export function createAuthService(db: Db, sendMail: SendMail, appUrl: string) {
         `update users u set display_name = $2, bio = $3, profile_public = coalesce($4, profile_public) where u.id = $1 returning ${USER_COLUMNS}`,
         [userId, input.displayName, input.bio, input.profilePublic ?? null],
       )
+      return toUser(row!)
+    },
+
+    async setShowEverything(userId: string, showEverything: boolean): Promise<User> {
+      const [row] = await db.query<UserRow>(`update users u set show_everything = $2 where u.id = $1 returning ${USER_COLUMNS}`, [userId, showEverything])
       return toUser(row!)
     },
   }

@@ -1,3 +1,4 @@
+import { waitUntil } from '@vercel/functions'
 import { Router } from 'express'
 import { z } from 'zod'
 import { authLimit, resetLimit } from '../middleware/rate-limit.ts'
@@ -59,7 +60,8 @@ export function authRoutes(auth: AuthService): Router {
   router.post('/forgot-password', resetLimit(), (req, res) => {
     const body = z.object({ email }).parse(req.body)
     // Not awaited: the response must not reveal, by content or timing, whether the account exists.
-    auth.requestPasswordReset(body.email).catch((error) => console.error('Password reset email failed:', error))
+    // On Vercel, waitUntil keeps the function alive until the email has gone; elsewhere it does nothing.
+    waitUntil(auth.requestPasswordReset(body.email).catch((error) => console.error('Password reset failed:', error)))
     res.status(202).json({ ok: true })
   })
 
@@ -72,6 +74,11 @@ export function authRoutes(auth: AuthService): Router {
 
   router.patch('/profile', signedIn, async (req, res) => {
     res.json({ user: await auth.updateProfile(currentUser(res).id, profileBody.parse(req.body)) })
+  })
+
+  router.patch('/preferences', signedIn, async (req, res) => {
+    const { showEverything } = z.object({ showEverything: z.boolean() }).parse(req.body)
+    res.json({ user: await auth.setShowEverything(currentUser(res).id, showEverything) })
   })
 
   router.post('/change-password', authLimit(), signedIn, async (req, res) => {

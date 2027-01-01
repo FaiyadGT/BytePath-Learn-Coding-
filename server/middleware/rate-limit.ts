@@ -1,3 +1,4 @@
+import type { Request, Response } from 'express'
 import { ipKeyGenerator, rateLimit } from 'express-rate-limit'
 import { ApiError } from '../lib/errors.ts'
 import { currentUser } from './session.ts'
@@ -39,6 +40,21 @@ export const publicLimit = () =>
     handler: tooMany('Too many requests. Please wait a moment and try again.'),
   })
 
+/** Code that runs in the visitor's own browser starts no sandbox, so it has its own, roomier limit. */
+const inBrowser = (req: Request) => req.body?.browser !== undefined && (req.body.language ?? 'python') === 'python'
+
+/** Every run is two requests: one for the program and one for its output. */
+export const browserRunLimit = (key: (req: Request, res: Response) => string) =>
+  rateLimit({
+    windowMs: 60_000,
+    limit: 120,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    skip: (req) => !inBrowser(req),
+    keyGenerator: key,
+    handler: tooMany('You’re running code very quickly. Please wait a moment.'),
+  })
+
 /** Per user, for endpoints that start a sandbox. */
 export const executionLimit = () =>
   rateLimit({
@@ -46,6 +62,7 @@ export const executionLimit = () =>
     limit: 20,
     standardHeaders: 'draft-8',
     legacyHeaders: false,
+    skip: inBrowser,
     keyGenerator: (_req, res) => currentUser(res).id,
     handler: tooMany('You’re running code very quickly. Please wait a moment.'),
   })
@@ -57,6 +74,7 @@ export const guestExecutionLimit = (limit = 6) =>
     limit,
     standardHeaders: 'draft-8',
     legacyHeaders: false,
+    skip: inBrowser,
     keyGenerator: (req) => ipKeyGenerator(req.ip ?? ''),
     handler: tooMany('You’ve run code several times in a row. Please wait a minute and try again.'),
   })

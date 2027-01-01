@@ -8,6 +8,9 @@
       "includeFiles": "{api/_bundle.js,server/db/migrations/**/*.sql}"
     }
   },
+  "headers": [
+    { "source": "/pyodide/(.*)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }] }
+  ],
   "rewrites": [
     { "source": "/api/:path*", "destination": "/api/index?__bytepathPath=:path*" },
     { "source": "/:path*", "destination": "/index.html" }

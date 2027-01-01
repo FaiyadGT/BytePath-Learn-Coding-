@@ -29,13 +29,18 @@ import type { AchievementService } from './achievements.ts'
 
 const checksOf = (lesson: LessonDefinition): CheckDefinition[] => lesson.sections.flatMap((s) => (s.kind === 'check' ? [s.check] : []))
 
+const FOUNDATIONS = LESSONS.filter((p) => p.level.number === 0).map((p) => p.lesson.slug)
+
+/** Solving this many library problems shows someone doesn't need the basics. */
+const SETTLED_IN = 3
+
 const BY_SLUG = new Map(LESSONS.map((placed) => [placed.lesson.slug, placed]))
 
 /** Reported study time is capped per report, and never more than the time that really passed. */
 const MAX_REPORT_SECONDS = 60
 
 /** What a visitor without an account has done, as far as the server knows. */
-const newcomer = (): UserState => ({ completed: new Map(), solved: new Set(), answers: new Map(), studySeconds: 0 })
+const newcomer = (): UserState => ({ completed: new Map(), solved: new Set(), answers: new Map(), studySeconds: 0, problemsSolved: 0 })
 
 interface UserState {
   completed: Map<string, Date>
@@ -43,6 +48,7 @@ interface UserState {
   /** Last answer and whether any answer was right, per lesson and question. */
   answers: Map<string, { last: number; anyCorrect: boolean }>
   studySeconds: number
+  problemsSolved: number
 }
 
 const answerKey = (lesson: string, question: string) => `${lesson}/${question}`
@@ -51,7 +57,7 @@ function signatureOf(e: Extract<LessonDefinition['exercise'], { kind: 'function'
   return { fn: e.fn, params: e.params.map(([name, type]) => ({ name, type })), returns: e.returns }
 }
 
-export function createLessonService(db: Db, executor: Executor, achievements: AchievementService, lock: UserLock) {
+export function createLessonService(db: Db, sandbox: Executor, achievements: AchievementService, lock: UserLock) {
   async function lessonId(q: Queryable, slug: string): Promise<number> {
     const [row] = await q.query<{ id: number }>('select id from lessons where slug = $1', [slug])
     if (!row) throw notFound('Lesson')
@@ -59,7 +65,7 @@ export function createLessonService(db: Db, executor: Executor, achievements: Ac
   }
 
   async function state(userId: string): Promise<UserState> {
-    const [progress, answers] = await Promise.all([
+    const [progress, answers, [problems]] = await Promise.all([
       db.query<{ slug: string; completed_at: Date | null; exercise_solved_at: Date | null; study_seconds: number }>(
         `select l.slug, lp.completed_at, lp.exercise_solved_at, lp.study_seconds
          from lesson_progress lp join lessons l on l.id = lp.lesson_id where lp.user_id = $1`,
@@ -72,12 +78,14 @@ export function createLessonService(db: Db, executor: Executor, achievements: Ac
          order by l.slug, a.question_id, a.created_at desc, a.id desc`,
         [userId],
       ),
+      db.query<{ solved: number }>(`select count(*)::int as solved from user_progress where user_id = $1 and status = 'solved'`, [userId]),
     ])
     return {
       completed: new Map(progress.flatMap((p) => (p.completed_at ? [[p.slug, p.completed_at] as const] : []))),
       solved: new Set(progress.filter((p) => p.exercise_solved_at).map((p) => p.slug)),
       answers: new Map(answers.map((a) => [answerKey(a.slug, a.question_id), { last: a.last, anyCorrect: a.any_correct }])),
       studySeconds: progress.reduce((sum, p) => sum + p.study_seconds, 0),
+      problemsSolved: problems!.solved,
     }
   }
 
@@ -101,10 +109,13 @@ export function createLessonService(db: Db, executor: Executor, achievements: Ac
   function summary(s: UserState): LearningSummary {
     const next = LESSONS.find((p) => statusOf(p, s) === 'available')
     const inModule = next ? LESSONS.filter((p) => p.module.slug === next.module.slug) : []
+    const foundations = { completed: FOUNDATIONS.filter((slug) => s.completed.has(slug)).length, total: FOUNDATIONS.length }
     return {
       completed: s.completed.size,
       total: LESSONS.length,
       studySeconds: s.studySeconds,
+      foundations,
+      settledIn: foundations.completed === foundations.total || s.problemsSolved >= SETTLED_IN,
       next: next
         ? {
             slug: next.lesson.slug,
@@ -215,7 +226,7 @@ export function createLessonService(db: Db, executor: Executor, achievements: Ac
     return (await achievements.all(userId, timeZone)).filter((a) => a.earnedAt === at.toISOString())
   }
 
-  async function execute(lesson: LessonDefinition, code: string, all: boolean): Promise<RunResult> {
+  async function execute(lesson: LessonDefinition, code: string, all: boolean, executor: Executor): Promise<RunResult> {
     const e = lesson.exercise
     if (e.kind === 'output') return runScript(executor, code, e.cases.filter((c) => all || c.sample))
     const inputs = all ? [...e.examples, ...e.hidden] : e.examples
@@ -277,7 +288,7 @@ export function createLessonService(db: Db, executor: Executor, achievements: Ac
     },
 
     /** A lesson's example, as the learner has changed it. Nothing is stored. */
-    async playground(userId: string, slug: string, code: string, input: string): Promise<PlaygroundResult> {
+    async playground(userId: string, slug: string, code: string, input: string, executor = sandbox): Promise<PlaygroundResult> {
       await unlocked(userId, slug)
       return lock(userId, () => runPlayground(executor, code, input))
     },
@@ -289,24 +300,24 @@ export function createLessonService(db: Db, executor: Executor, achievements: Ac
     guest: {
       lesson: (): LessonDetail => detailFor(LESSONS[0]!, newcomer()),
       answer: (questionId: string, answer: number): GuestCheckResult => ({ result: grade(LESSONS[0]!.lesson, questionId, answer) }),
-      playground: (visitor: string, code: string, input: string): Promise<PlaygroundResult> => lock(visitor, () => runPlayground(executor, code, input)),
-      run: (visitor: string, code: string): Promise<RunResult> => lock(visitor, () => execute(LESSONS[0]!.lesson, code, false)),
-      async submit(visitor: string, code: string): Promise<GuestSubmitResult> {
+      playground: (visitor: string, code: string, input: string, executor = sandbox): Promise<PlaygroundResult> => lock(visitor, () => runPlayground(executor, code, input)),
+      run: (visitor: string, code: string, executor = sandbox): Promise<RunResult> => lock(visitor, () => execute(LESSONS[0]!.lesson, code, false, executor)),
+      async submit(visitor: string, code: string, executor = sandbox): Promise<GuestSubmitResult> {
         const { lesson } = LESSONS[0]!
-        const result = await lock(visitor, () => execute(lesson, code, true))
+        const result = await lock(visitor, () => execute(lesson, code, true, executor))
         return { result, solution: result.verdict === 'Accepted' ? lesson.exercise.solution : null }
       },
     },
 
     /** Sample cases only; nothing is stored. */
-    async run(userId: string, slug: string, code: string): Promise<RunResult> {
+    async run(userId: string, slug: string, code: string, executor = sandbox): Promise<RunResult> {
       const { placed } = await unlocked(userId, slug)
-      return lock(userId, () => execute(placed.lesson, code, false))
+      return lock(userId, () => execute(placed.lesson, code, false, executor))
     },
 
-    async submit(userId: string, slug: string, code: string, timeZone: string): Promise<ExerciseSubmitResult> {
+    async submit(userId: string, slug: string, code: string, timeZone: string, executor = sandbox): Promise<ExerciseSubmitResult> {
       const { placed, id } = await unlocked(userId, slug)
-      const result = await lock(userId, () => execute(placed.lesson, code, true))
+      const result = await lock(userId, () => execute(placed.lesson, code, true, executor))
       const accepted = result.verdict === 'Accepted'
       const completedAt = await db.transaction(async (tx) => {
         await tx.query('insert into exercise_attempts (user_id, lesson_id, code, verdict, passed, total) values ($1, $2, $3, $4, $5, $6)', [

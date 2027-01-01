@@ -3,7 +3,7 @@ import type { RunResult } from '../shared/types.ts'
 import { LESSONS } from '../server/content/curriculum/index.ts'
 import { judge } from '../server/execution/judge.ts'
 import { runScript } from '../server/execution/script.ts'
-import { errorLine, type Failure, recover } from '../src/lib/recovery.ts'
+import { errorLine, type Failure, recover, stuckLoop } from '../src/lib/recovery.ts'
 import { localExecutor, python } from './local-python.ts'
 
 const failure = (result: RunResult, answer: Failure['answer']): Failure => ({ ...result, failed: result.cases.find((c) => c.status === 'failed') ?? null, answer })
@@ -58,6 +58,54 @@ describe.skipIf(!python)('recovery from Python errors', () => {
     expect((await run('class Solution:\n    def double(self, n):\n        return str(n * 2)'))!.title).toMatch(/wrong type/)
     expect(await run('class Solution:\n    def double(self, n):\n        return n * 2')).toBeNull()
     expect(await run('def duble(n):\n    return n * 2')).toMatchObject({ line: null, title: expect.stringContaining('double') })
+  })
+})
+
+describe.skipIf(!python)('specific advice', () => {
+  it.each([
+    ['n = 5\nn()', 'can’t be called'],
+    ['n = 5\nprint(n[0])', 'can’t use [ ] on a whole number'],
+    ['w = "cat"\nw[0] = "b"', 'can’t change part of text'],
+    ['for i in 5:\n    print(i)', 'can’t go through a whole number'],
+    ['print("a" + 1)', 'can’t combine'],
+    ['print(1 + "a")', 'a whole number with text'],
+    ['import numpyy', 'isn’t available'],
+    ['w = "a"\nw.append("b")', 'Text can’t do `append`'],
+    ['a = [1]\na.add(2)', 'A list can’t do `add`'],
+  ])('%j', async (code, title) => {
+    expect((await script(code))!.title).toContain(title)
+  })
+
+  it('shows the line itself', () => {
+    const message = '  Line 2, in <module>\nNameError: name \'x\' is not defined'
+    expect(recover({ verdict: 'Runtime Error', errorMessage: message, failed: null, answer: 'return', code: 'a = 1\n    print(x)' }, 'python')).toMatchObject({ line: 2, source: 'print(x)' })
+  })
+})
+
+describe('endless loops', () => {
+  it.each([
+    ['i = 0\nwhile i < 5:\n    print(i)', { line: 2, names: ['i'] }],
+    ['while True:\n    pass', { line: 1, names: [] }],
+    ['i = 0\nwhile i < 5:\n    # i += 1\n    x = i == 3', { line: 2, names: ['i'] }],
+  ])('finds %j', (code, expected) => {
+    expect(stuckLoop(code)).toEqual(expected)
+  })
+  it.each([
+    'i = 0\nwhile i < 5:\n    i += 1',
+    'i = 0\nwhile i < 5:\n    i = i + 1',
+    'a, b = 1, 2\nwhile b:\n    a, b = b, a % b',
+    'while True:\n    if done:\n        break',
+    'while items:\n    items.pop()',
+    'while left < right:\n    if x:\n        right -= 1',
+    'while node:\n    node = node.next',
+    'while node.next:\n    node.next = None',
+    'while q and ready(q):\n    pass',
+  ])('leaves %j alone', (code) => {
+    expect(stuckLoop(code)).toBeNull()
+  })
+  it('names the loop when time runs out', () => {
+    const r = recover({ verdict: 'Time Limit Exceeded', errorMessage: null, failed: null, answer: 'print', code: 'i = 0\nwhile i < 5:\n    print(i)' }, 'python')!
+    expect(r).toMatchObject({ title: 'This loop never ends', line: 2, source: 'while i < 5:' })
   })
 })
 

@@ -21,7 +21,9 @@ All settings are described in [.env.example](.env.example).
 
 ## Where submitted code runs
 
-User code never runs in the API process. `EXECUTOR` picks one of two backends:
+**Python runs in the visitor's browser**, using [Pyodide](https://pyodide.org) in a web worker. The server builds the program, the browser runs it, and the server checks the output, so expected answers are never sent out. Each run is two requests: one with `browser: "prepare"`, then one with the output. Someone determined could send made-up output, so don't rely on these results for prizes or certificates. Pyodide is copied from `node_modules` into `public/pyodide` by `vite.config.ts` and served from this site.
+
+**Java, C++ and JavaScript run on a server**, as does Python if a browser can't load Pyodide. User code never runs in the API process. `EXECUTOR` picks one of two backends:
 
 | Value | What it does |
 |---|---|
@@ -43,9 +45,15 @@ Vercel serves the Vite client and routes `/api/*` to the existing server through
 
 `/api/health` reports `"database": "permanent"` once a database is connected. `POSTGRES_URL` is used if `DATABASE_URL` is empty.
 
+### Password reset emails
+
+Set `SMTP_URL` and `MAIL_FROM` to send reset links by email. With Gmail, create an [app password](https://support.google.com/accounts/answer/185833) and use `SMTP_URL=smtps://you%40gmail.com:app-password@smtp.gmail.com` and `MAIL_FROM=Bytepath <you@gmail.com>`.
+
+Without `SMTP_URL`, "Forgot password" passes the request to the admin page instead. An admin can create a one-time link there and send it on. `/api/health` reports `"email"` as true or false.
+
 ### Admin page
 
-Set `ADMIN_SECRET` to at least 16 random characters and redeploy. Log in, open `/admin` and enter it once; that account is then an admin and has an Admin link in its menu. Admins see every account's name, email, join date and progress, but never passwords. To remove an admin, run `update users set is_admin = false where username = '...'`.
+Set `ADMIN_SECRET` to at least 16 random characters and redeploy. Log in, open `/admin` and enter it once; that account is then an admin and has an Admin link in its menu. Admins see every account's name, email, join date and progress, but never passwords. They can also see at which lessons people stop, and create password reset links. To remove an admin, run `update users set is_admin = false where username = '...'`.
 
 Rate limits and the one-run-at-a-time rule are kept in memory, so they apply per server process.
 
@@ -84,7 +92,7 @@ npm run verify:problems
 
 ## Add a lesson
 
-The course outline (Levels 0–5 and their modules) is in `server/content/curriculum/index.ts`. A module with no lessons yet is shown as "In preparation", with its topics listed. Lessons are written in files such as `level0-introduction.ts`, `level0-foundations.ts`, `level0-extensions.ts` and `level0-collections.ts`. Each lesson has:
+The course outline (Levels 0–5 and their modules) is in `server/content/curriculum/index.ts`. A module with no lessons yet is shown as "In preparation", with its topics listed. Lessons are written in files such as `level0-introduction.ts`, `level0-foundations.ts`, `level0-extensions.ts`, `level0-collections.ts`, `level1-algorithms.ts` and `level1-structures.ts`. Each lesson has:
 
 - objectives
 - sections: text, code samples with their output, step-through traces, expression steppers, playgrounds (short programs to change and run), and knowledge checks

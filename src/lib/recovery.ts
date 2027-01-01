@@ -6,6 +6,8 @@ export interface Recovery {
   steps: string[]
   /** The line of the learner's code the error points to. */
   line: number | null
+  /** What that line says, so it can be shown next to the advice. */
+  source: string | null
   /** Slug of the lesson that teaches this. */
   lesson: string | null
 }
@@ -17,6 +19,8 @@ export interface Failure {
   failed: Pick<CaseResult, 'actual' | 'expected' | 'stdout'> | null
   /** Whether the code should return its answer or print it. */
   answer: 'return' | 'print' | 'any'
+  /** The code that was run. */
+  code?: string
 }
 
 /** The deepest line of the learner's own code mentioned in a Python error. */
@@ -26,7 +30,35 @@ export function errorLine(message: string | null): number | null {
   return last ? Number(last[1]) : null
 }
 
-type Advice = Omit<Recovery, 'line'>
+/** The line to mark in the editor after a failed run: where the error is, or the loop that never ends. */
+export const lineToMark = (result: { verdict: Verdict; errorMessage: string | null }, code: string) =>
+  errorLine(result.errorMessage) ?? (result.verdict === 'Time Limit Exceeded' ? (stuckLoop(code)?.line ?? null) : null)
+
+type Advice = Omit<Recovery, 'line' | 'source'>
+
+/** Words for Python's type names. */
+const KINDS: Record<string, string> = { str: 'text', int: 'a whole number', float: 'a decimal number', bool: 'True or False', list: 'a list', dict: 'a dictionary', set: 'a set', tuple: 'a tuple', NoneType: 'None (nothing)', function: 'a function' }
+const kindName = (type: string | undefined) => (type && KINDS[type]) ?? `a ${type ?? 'value'}`
+
+/** A while loop whose body never changes anything its condition looks at, which is how most endless loops happen. */
+export function stuckLoop(code: string): { line: number; names: string[] } | null {
+  const lines = code.split('\n')
+  const indent = (text: string) => text.length - text.trimStart().length
+  for (const [i, text] of lines.entries()) {
+    const condition = /^\s*while\s+(.+?):\s*(#.*)?$/.exec(text)?.[1]
+    if (!condition || condition.includes('(')) continue
+    const names = [...new Set(condition.replace(/(["']).*?\1/g, '').match(/[A-Za-z_]\w*/g) ?? [])].filter((n) => !['and', 'or', 'not', 'in', 'is', 'True', 'False', 'None', 'len'].includes(n))
+    const body: string[] = []
+    for (const next of lines.slice(i + 1)) {
+      if (next.trim() === '') continue
+      if (indent(next) <= indent(text)) break
+      body.push(next.replace(/#.*$/, ''))
+    }
+    const changes = (name: string) => body.some((l) => new RegExp(`\\b${name}\\b[^=<>!]*(?<![=<>!])=(?!=)|\\b${name}\\.\\w+\\(|\\bfor\\s+.*\\b${name}\\b.*\\bin\\b|\\bdel\\s+${name}\\b`).test(l))
+    if (!body.some((l) => /^\s*(break|return|raise)\b|:\s*(break|return|raise)\b|\bexit\(/.test(l)) && !names.some(changes)) return { line: i + 1, names }
+  }
+  return null
+}
 
 function explainPython(kind: string, detail: string): Advice {
   const said = (text: string) => detail.includes(text)
@@ -92,6 +124,28 @@ function explainPython(kind: string, detail: string): Advice {
           lesson: 'functions',
         }
       }
+      if (said('not callable')) {
+        return {
+          title: `You used ( ) on ${kindName(/'(\w+)' object/.exec(detail)?.[1])}, which can’t be called`,
+          steps: ['Round brackets after a name mean “run this function”. To read an item from a list, use square brackets: `items[0]`.', 'Check that you haven’t named a variable after a function, such as `print`, `sum` or `list`.'],
+          lesson: 'functions',
+        }
+      }
+      if (said('not subscriptable') || said('does not support item assignment')) {
+        const kind = kindName(/'(\w+)' object/.exec(detail)?.[1])
+        return {
+          title: said('assignment') ? `You can’t change part of ${kind}` : `You can’t use [ ] on ${kind}`,
+          steps: [said('assignment') ? 'Text never changes in place. Build a new piece of text instead, or work on a list.' : 'Square brackets read an item from a list, text or dictionary. Check what the name before the [ really holds.', 'Print that variable on the line before to see its value.'],
+          lesson: 'lists-of-values',
+        }
+      }
+      if (said('not iterable')) {
+        return {
+          title: `A loop can’t go through ${kindName(/'(\w+)' object/.exec(detail)?.[1])}`,
+          steps: ['`for` needs a list, text, dictionary or range.', 'To repeat something n times, write `for i in range(n):`.'],
+          lesson: 'looping-through-lists',
+        }
+      }
       if (said('argument')) {
         return {
           title: 'The function got the wrong number of values',
@@ -99,8 +153,9 @@ function explainPython(kind: string, detail: string): Advice {
           lesson: 'functions-with-parameters',
         }
       }
+      const pair = /: '(\w+)' and '(\w+)'/.exec(detail) ?? /(?<=can only concatenate )(\w+) \(not "(\w+)"\)/.exec(detail)
       return {
-        title: 'Two kinds of value don’t fit together',
+        title: pair ? `Python can’t combine ${kindName(pair[1])} with ${kindName(pair[2])}` : 'Two kinds of value don’t fit together',
         steps: [
           'Check whether one value is text and the other a number.',
           'input() always gives text. Wrap it in int() before doing arithmetic.',
@@ -144,12 +199,29 @@ function explainPython(kind: string, detail: string): Advice {
         steps: ['Check that it has a case that returns without calling itself.', 'Check that each call moves closer to that case.'],
         lesson: null,
       }
-    case 'AttributeError':
+    case 'ModuleNotFoundError':
+    case 'ImportError':
+      return {
+        title: 'That module isn’t available here',
+        steps: ['Check the spelling of the name after import.', 'Only modules that come with Python work on Bytepath, such as `math`, `random` and `collections`.', 'No lesson or problem needs anything else, so you can solve this without it.'],
+        lesson: null,
+      }
+    case 'MemoryError':
+      return {
+        title: 'The program used too much memory',
+        steps: ['Look for a loop that keeps adding to a list or to text without ever stopping.', 'Check that you don’t store more than the task needs.'],
+        lesson: null,
+      }
+    case 'AttributeError': {
+      const [, type, name] = /'(\w+)' object has no attribute '(\w+)'/.exec(detail) ?? []
+      const instead = type === 'str' && name === 'append' ? 'Text has no append. Join text with +, or use a list.' : type === 'list' && (name === 'add' || name === 'push') ? 'Lists use `append` to add an item.' : type === 'set' && name === 'append' ? 'Sets use `add` to add an item.' : type === 'dict' && (name === 'append' || name === 'add') ? 'Add to a dictionary with `data[key] = value`.' : type === 'list' && name === 'length' ? 'Use `len(items)` for the number of items.' : null
+      if (instead) return { title: `${kindName(type).replace(/^a /, 'A ').replace(/^t/, 'T')} can’t do \`${name}\``, steps: [instead, 'Check what kind of value comes before the dot.'], lesson: type === 'dict' ? 'dictionaries' : 'lists-of-values' }
       return {
         title: 'That value doesn’t have what you asked for',
         steps: ['Check the spelling after the dot.', 'Check what kind of value comes before the dot. `None` usually means a function forgot to return.'],
         lesson: null,
       }
+    }
     default:
       return {
         title: 'Your program stopped partway through',
@@ -228,11 +300,32 @@ function explainReturn({ actual, expected, stdout }: { actual: string; expected:
 }
 
 export function recover(failure: Failure, language: Language): Recovery | null {
+  const advice = advise(failure, language)
+  if (!advice) return null
+  const source = advice.line === null ? null : (failure.code?.split('\n')[advice.line - 1]?.trim() ?? null)
+  return { ...advice, source: source || null }
+}
+
+function advise(failure: Failure, language: Language): Omit<Recovery, 'source'> | null {
   const { verdict, errorMessage, failed, answer } = failure
   if (verdict === 'Accepted') return null
   const line = language === 'python' ? errorLine(errorMessage) : null
 
   if (verdict === 'Time Limit Exceeded') {
+    const stuck = language === 'python' ? stuckLoop(failure.code ?? '') : null
+    if (stuck) {
+      const names = stuck.names.map((n) => `\`${n}\``).join(' or ')
+      return {
+        title: 'This loop never ends',
+        steps: [
+          names ? `The loop keeps going while its condition is true, and nothing inside it changes ${names}.` : 'Its condition is always true, and nothing inside it stops the loop.',
+          names ? `Change ${stuck.names.length === 1 ? names : 'one of them'} inside the loop, indented level with the other lines in it.` : 'Add a `break` for when the work is done, or give the loop a condition that becomes false.',
+          'Follow the first two rounds by hand to check that it gets closer to stopping.',
+        ],
+        line: stuck.line,
+        lesson: 'while-loops',
+      }
+    }
     return {
       title: 'Your code didn’t finish in time',
       steps: [
@@ -262,6 +355,9 @@ export function recover(failure: Failure, language: Language): Recovery | null {
       line,
       lesson: null,
     }
+  }
+  if (errorMessage?.includes('Output limit exceeded')) {
+    return { title: 'Your program printed far too much', steps: ['This usually means a print inside a loop that never ends.', 'Check what should make the loop stop.'], line, lesson: 'while-loops' }
   }
   const found = [...(errorMessage ?? '').matchAll(/^(\w*(?:Error|Exception))(?:: (.*))?$/gm)].at(-1)
   if (!found) {
